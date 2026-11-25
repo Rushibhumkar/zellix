@@ -8,7 +8,7 @@ import ContainerHRM from "../../myComponentsHRM/ContainerHRM/ContainerHRM";
 import { selectUser } from "../../redux/userSlice";
 import { useAppToast } from "../../components/AppToast";
 import { getAttendancePermissions, saveAttendancePermissions } from "../../services/hrmApi/attendanceSettingsApi";
-import { AttendancePermissions, canManageAttendancePermissions, attendancePermissionActions, attendancePermissionDays, attendancePermissionExtras, attendanceRadiusDefaults, attendanceRadiusLabels, attendanceRadiusError } from "../../utils/attendancePermissions";
+import { AttendancePermissions, canManageAttendancePermissions, attendancePermissionActions, attendancePermissionDays, attendancePermissionExtras, attendanceRadiusDefaults, attendanceRadiusLabels, attendanceRadiusError, attendanceCoordinateError } from "../../utils/attendancePermissions";
 
 export default function AttendancePermissionsScreen() {
   const { user } = useSelector(selectUser);
@@ -17,6 +17,8 @@ export default function AttendancePermissionsScreen() {
   const [draft, setDraft] = useState<AttendancePermissions | null>(null);
   const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [conflict, setConflict] = useState(false), [error, setError] = useState("");
   const [radii, setRadii] = useState({ officeRadiusMeters: "", visitRadiusMeters: "" });
+  const [coordinates, setCoordinates] = useState({ latitude: "", longitude: "" });
+  const invalidCoordinates = Boolean(attendanceCoordinateError(coordinates.latitude, "latitude") || attendanceCoordinateError(coordinates.longitude, "longitude"));
   const invalidOfficeName = !draft?.permissions?.officeName?.trim() || draft.permissions.officeName.trim().length > 100;
   const invalidRadius = Object.values(radii).some(value => Boolean(attendanceRadiusError(value)));
   const lock = useRef(false), generation = useRef(0);
@@ -29,6 +31,7 @@ export default function AttendancePermissionsScreen() {
         setDraft({ ...saved, permissions: { ...saved.permissions, officeName: saved.permissions.officeName ?? "Main Office",
           checkIn: { allowOffice: true, allowSalesCenters: false, ...saved.permissions.checkIn },
           visitIn: { allowOffice: false, allowSalesCenters: true, ...saved.permissions.visitIn } } }); setConflict(false);
+        setCoordinates({ latitude: saved.permissions.officeLatitude == null ? "" : String(saved.permissions.officeLatitude), longitude: saved.permissions.officeLongitude == null ? "" : String(saved.permissions.officeLongitude) });
         setRadii({ officeRadiusMeters: String(saved.permissions.officeRadiusMeters ?? attendanceRadiusDefaults.officeRadiusMeters),
           visitRadiusMeters: String(saved.permissions.visitRadiusMeters ?? attendanceRadiusDefaults.visitRadiusMeters) });
       }
@@ -44,12 +47,12 @@ export default function AttendancePermissionsScreen() {
   };
   const change = (key: keyof AttendancePermissions["permissions"], value: any) => setDraft(previous => previous && ({ ...previous, permissions: { ...previous.permissions, [key]: value } }));
   const save = async () => {
-    if (!allowed || !draft || lock.current || conflict || invalidRadius || invalidOfficeName) return;
+    if (!allowed || !draft || lock.current || conflict || invalidRadius || invalidOfficeName || invalidCoordinates) return;
     const current = generation.current;
     lock.current = true; setSaving(true); setError("");
     try {
       await saveAttendancePermissions({ ...draft, permissions: { ...draft.permissions,
-        officeName: draft.permissions.officeName.trim(), officeRadiusMeters: Number(radii.officeRadiusMeters), visitRadiusMeters: Number(radii.visitRadiusMeters) } });
+        officeName: draft.permissions.officeName.trim(), officeLatitude: Number(coordinates.latitude), officeLongitude: Number(coordinates.longitude), officeRadiusMeters: Number(radii.officeRadiusMeters), visitRadiusMeters: Number(radii.visitRadiusMeters) } });
       if (current !== generation.current) return;
       await Promise.allSettled(["attendanceAdminSettings", "getAllAttendance", "getIssueAttendance", "getAttendanceChart"].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
       if (current !== generation.current) return;
@@ -86,6 +89,15 @@ export default function AttendancePermissionsScreen() {
             <TextInput accessibilityLabel="Office location name" value={draft.permissions.officeName} editable={!saving && !conflict} maxLength={100}
               onChangeText={officeName => change("officeName", officeName)} style={{ borderWidth: 1, borderColor: invalidOfficeName ? "#B42318" : "#CBD5E1", padding: 12, borderRadius: 8, color: "#1D2939" }} />
             {invalidOfficeName && <Text style={styles.error}>Enter an office name (1–100 characters).</Text>}
+            {(["latitude", "longitude"] as const).map(axis => <View key={axis} style={{ gap: 4 }}>
+              <Text style={styles.label}>Office {axis}</Text>
+              <TextInput accessibilityLabel={`Office ${axis}`} value={coordinates[axis]} editable={!saving && !conflict}
+                keyboardType="numbers-and-punctuation" autoCorrect={false} autoCapitalize="none"
+                onChangeText={value => setCoordinates(previous => ({ ...previous, [axis]: value }))}
+                style={{ borderWidth: 1, borderColor: attendanceCoordinateError(coordinates[axis], axis) ? "#B42318" : "#CBD5E1", padding: 12, borderRadius: 8, color: "#1D2939" }} />
+              {!!attendanceCoordinateError(coordinates[axis], axis) && <Text style={styles.error}>{attendanceCoordinateError(coordinates[axis], axis)}</Text>}
+            </View>)}
+            <Text style={styles.help}>Decimal degrees, including a minus sign when needed. Saved coordinates apply to office punches.</Text>
             {toggle("Auto approve attendance", draft.autoApprove, autoApprove => setDraft(previous => previous && ({ ...previous, autoApprove })))}
             {attendancePermissionExtras.map(([key, label, help]) => {
               const radiusKey = key === "requireOfficeGeofence" ? "officeRadiusMeters" : key === "requireVisitGeofence" ? "visitRadiusMeters" : null;
@@ -106,7 +118,7 @@ export default function AttendancePermissionsScreen() {
         </>}
       </ScrollView>
       <View style={styles.footer}><Pressable accessibilityRole="button" disabled={saving} onPress={() => navigation.goBack()} style={styles.cancel}><Text style={styles.link}>Cancel</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !draft || loading || saving || conflict || invalidRadius || invalidOfficeName, busy: saving }} disabled={!draft || loading || saving || conflict || invalidRadius || invalidOfficeName} onPress={save} style={[styles.save, (!draft || loading || saving || conflict || invalidRadius || invalidOfficeName) && { opacity: 0.5 }]}><Text style={styles.saveText}>{saving ? "Saving…" : "Save permissions"}</Text></Pressable></View>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !draft || loading || saving || conflict || invalidRadius || invalidOfficeName || invalidCoordinates, busy: saving }} disabled={!draft || loading || saving || conflict || invalidRadius || invalidOfficeName || invalidCoordinates} onPress={save} style={[styles.save, (!draft || loading || saving || conflict || invalidRadius || invalidOfficeName || invalidCoordinates) && { opacity: 0.5 }]}><Text style={styles.saveText}>{saving ? "Saving…" : "Save permissions"}</Text></Pressable></View>
     </>}
   </ContainerHRM>;
 }
