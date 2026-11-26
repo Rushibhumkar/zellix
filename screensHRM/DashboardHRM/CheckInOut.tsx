@@ -145,10 +145,11 @@ export default function CheckInOut({
       return;
     }
     if (endWorkday && (action !== "VISIT_OUT" || !canEndWithVisit)) return;
+    const isOfficeAction = officeActions.includes(action);
     if (
       availability?.[action] ||
-      (officeActions.includes(action)
-        ? !officePunchEnabled
+      (isOfficeAction
+        ? !officePunchEnabled || availability?.[action] !== null
         : !siteVisitAvailable)
     ) {
       toast.error(availability?.[action] || "This attendance action is no longer available. Close this dialog and try again.", {}, selected ? visitToastHost.current : null);
@@ -306,8 +307,11 @@ export default function CheckInOut({
 
   const renderAction = (action: Action) => {
     const reason = availability?.[action];
-    const alreadyCheckedIn = action === "CHECK_IN" && Boolean(checkedInAt);
+    const isOfficeAction = officeActions.includes(action);
+    const officeActionAllowed = reason === null;
+    const alreadyCheckedIn = action === "CHECK_IN" && !officeActionAllowed && Boolean(checkedInAt);
     const visitStarted = action === "VISIT_IN" && Boolean(activeVisitAt);
+    const disabled = busy || (isOfficeAction ? !officeActionAllowed : !availability || visitStarted);
     const startTime = visitStarted ? activeVisitAt : alreadyCheckedIn ? checkInTime : null;
     const startDate = startTime ? new Date(startTime) : null;
     const startedAt =
@@ -338,12 +342,16 @@ export default function CheckInOut({
         }
         accessibilityState={{
           busy: loadingButton === action,
-          disabled: busy || !availability || visitStarted || alreadyCheckedIn,
+          disabled,
         }}
         accessibilityHint={reason || undefined}
         accessibilityValue={alreadyCheckedIn ? { text: label.replace("\n", " ") } : undefined}
-        disabled={busy || !availability || visitStarted || alreadyCheckedIn}
-        style={[styles.button, styles.actionButton, (!!reason || alreadyCheckedIn) && styles.blocked]}
+        disabled={disabled}
+        style={[
+          styles.button,
+          styles.actionButton,
+          (isOfficeAction ? !officeActionAllowed : !!reason) && styles.blocked,
+        ]}
         onPress={() => {
           if (reason) toast.error(reason);
           else if (action !== "CHECK_OUT") {
@@ -365,7 +373,7 @@ export default function CheckInOut({
             style={[
               styles.buttonText,
               styles.actionText,
-              (!!reason || alreadyCheckedIn) && styles.blockedText,
+              (isOfficeAction ? !officeActionAllowed : !!reason) && styles.blockedText,
             ]}
           >
             {label}
@@ -409,7 +417,7 @@ export default function CheckInOut({
               <Text style={styles.actionCardHelp}>
                 Record your workday with Check In and Check Out.
               </Text>
-              {!bothActionsUnavailable(officeActions) && (
+              {officeActions.some(action => availability?.[action] === null) && (
                 <View style={styles.actionRow}>
                   {officeActions.map(renderAction)}
                 </View>
@@ -421,10 +429,10 @@ export default function CheckInOut({
             <View style={styles.actionCard}>
               <View style={styles.actionCardHeading}>
                 <Feather name="map-pin" size={18} color="#2E67BE" />
-                <Text style={styles.actionCardTitle}>Meeting Visits</Text>
+                <Text style={styles.actionCardTitle}>Field Visits</Text>
               </View>
               <Text style={styles.actionCardHelp}>
-                Start your meeting visit here and end it when you finish.
+                Use Start Visit when you arrive and End Visit when you finish.
               </Text>
               {!bothActionsUnavailable(visitActions) && (
                 <View style={styles.actionRow}>
