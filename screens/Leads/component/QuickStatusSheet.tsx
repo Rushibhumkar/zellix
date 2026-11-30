@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, TouchableOpacity, ActivityIndicator, Keyboard } from "react-native";
+import { View, TouchableOpacity, ActivityIndicator, Keyboard, ScrollView } from "react-native";
 import moment from "moment";
 import { useQueryClient } from "@tanstack/react-query";
 import ModalWithBlur from "../../../myComponentsHRM/ModalWithBlur/ModalWithBlur";
 import CustomModal from "../../../myComponents/CustomModal/CustomModal";
-import DropdownRNE from "../../../myComponents/DropdownRNE/DropdownRNE";
+import LeadStatusDropdown from "./LeadStatusDropdown";
 import CustomInput from "../../../myComponents/CustomInput/CustomInput";
 import CustomBtn from "../../../myComponents/CustomBtn/CustomBtn";
 import CustomText from "../../../myComponents/CustomText/CustomText";
@@ -155,8 +155,9 @@ const QuickStatusSheet = ({
   };
 
   return (
-    <ModalWithBlur visible={visible} overlay={<AppToastHost ref={toastHost} />} onClose={submitLoading ? undefined : handleClose} minHeight="55%">
-      <View style={{ paddingBottom: 10 }} pointerEvents={submitLoading ? "none" : "auto"}>
+    <ModalWithBlur visible={visible} overlay={<AppToastHost ref={toastHost} />} onClose={submitLoading ? undefined : handleClose} minHeight="55%" scrollableContent>
+      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 10 }}
+        keyboardShouldPersistTaps="handled" nestedScrollEnabled pointerEvents={submitLoading ? "none" : "auto"}>
         <View
           style={{
             flexDirection: "row",
@@ -173,14 +174,11 @@ const QuickStatusSheet = ({
         </View>
 
         <View style={{ marginTop: 16 }}>
-          <DropdownRNE
-            placeholder="Select Status"
+          <LeadStatusDropdown
+            key={String(visible)}
             arrOfObj={filteredLeadStatus}
-            keyValueGetOnSelect="_id"
-            keyValueShowInBox="name"
             initialValue={status}
-            onChange={(v: any) => setStatus(v)}
-            mode="auto"
+            onChange={(v: string) => setStatus(v)}
             dropdownStyle={{ height: 45 }}
             disabledItems={["claimed", "assign", "re_assigned"]}
           />
@@ -283,7 +281,7 @@ const QuickStatusSheet = ({
           isLoading={submitLoading}
           disabled={submitLoading}
         />
-      </View>
+      </ScrollView>
     </ModalWithBlur>
   );
 };

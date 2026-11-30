@@ -24,6 +24,7 @@ import { Feather, MaterialIcons } from "@expo/vector-icons";
 import { color } from "../../const/color";
 import { useFormik } from "formik";
 import DropdownRNE from "../../myComponents/DropdownRNE/DropdownRNE";
+import LeadStatusDropdown from "./component/LeadStatusDropdown";
 import CustomInput from "../../myComponents/CustomInput/CustomInput";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import MobileInput from "../../myComponents/MobileInput/MobileInput";
@@ -2181,12 +2182,9 @@ const CallListing = () => {
                     </TouchableOpacity>
 
                     {leadType === "interested" && (
-                      <DropdownRNE
+                      <LeadStatusDropdown
                         label="Lead Status *"
-                        placeholder="Select Status"
                         arrOfObj={filteredLeadStatus}
-                        keyValueGetOnSelect="_id"
-                        keyValueShowInBox="name"
                         initialValue={formik.values.status}
                         onChange={(v) => {
                           console.log("STATUS SELECTED =>", v);
@@ -2197,7 +2195,6 @@ const CallListing = () => {
                             formik.setFieldTouched("status", false);
                           }, 100);
                         }}
-                        mode="auto"
                         error={
                           formik.touched.status ? formik.errors.status : ""
                         }

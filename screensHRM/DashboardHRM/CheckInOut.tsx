@@ -14,14 +14,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { axiosInstance } from "../../services/authApi/axiosInstance";
-import { Dropdown } from "react-native-element-dropdown";
+import AttendanceLocationSelect from "../../myComponentsHRM/SearchBox/AttendanceLocationSelect";
 import { useQuery } from "@tanstack/react-query";
 import { getAttendancePunchLocations } from "../../services/hrmApi/siteVisitLocationsApi";
 import ModalWithBlur from "../../myComponentsHRM/ModalWithBlur/ModalWithBlur";
@@ -69,7 +68,6 @@ export default function CheckInOut({
   const [activeVisitAt, setActiveVisitAt] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string>();
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
-  const { height: windowHeight } = useWindowDimensions();
   const sites = useQuery({
     queryKey: ["attendancePunchLocations", selected, policyRevision],
     refetchInterval:
@@ -447,12 +445,7 @@ export default function CheckInOut({
       <ModalWithBlur
         visible={!!selected}
         overlay={<AppToastHost ref={visitToastHost} />}
-        contentHeight={
-          (selected === "CHECK_IN" || selected === "VISIT_IN") &&
-          locationPickerOpen
-            ? "75%"
-            : undefined
-        }
+        scrollableContent
         onClose={() => {
           if (!busy) {
             setLocationPickerOpen(false);
@@ -481,25 +474,15 @@ export default function CheckInOut({
               administrator.
             </Text>
           ) : (
-            <Dropdown
-              style={[styles.input, styles.locationPicker]}
-              containerStyle={styles.locationMenu}
-              placeholderStyle={styles.sitePlaceholder}
-              selectedTextStyle={styles.siteSelection}
-              data={sites.data}
-              labelField="displayName"
-              valueField="_id"
+            <AttendanceLocationSelect
+              key={selected}
+              data={sites.data || []}
               value={siteId}
-              mode="modal"
-              onFocus={() => setLocationPickerOpen(true)}
-              onBlur={() => setLocationPickerOpen(false)}
+              open={locationPickerOpen}
+              onOpenChange={setLocationPickerOpen}
               onChange={(site) => setSiteId(site._id)}
-              placeholder="Select attendance location"
-              accessibilityLabel="Select attendance location"
-              disable={busy}
-              search
-              searchPlaceholder="Search sales centers or office"
-              maxHeight={Math.min(280, Math.round(windowHeight * 0.4))}
+              disabled={busy}
+              reservedHeight={selected === "CHECK_IN" ? 250 : 330}
             />
           ))}
         {selected === "VISIT_OUT" && activeSiteVisitName && (

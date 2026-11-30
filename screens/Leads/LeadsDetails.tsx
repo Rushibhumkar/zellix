@@ -40,7 +40,7 @@ import CustomBtn from "../../myComponents/CustomBtn/CustomBtn";
 import CustomInput from "../../myComponents/CustomInput/CustomInput";
 import CustomModelMessage from "../../myComponents/CustomModelMessage";
 import CustomText from "../../myComponents/CustomText/CustomText";
-import DropdownRNE from "../../myComponents/DropdownRNE/DropdownRNE";
+import LeadStatusDropdown from "./component/LeadStatusDropdown";
 import MainTitle from "../../myComponents/MainTitle/MainTitle";
 import RowItem from "../../myComponents/RowItem/RowItem";
 import { selectUser, setCallDetect } from "../../redux/userSlice";
@@ -1813,9 +1813,11 @@ const LeadsDetails = () => {
                     }
               }
               minHeight={"55%"}
+              scrollableContent
             >
-              <View
-                style={styles.modalContent}
+              <ScrollView
+                style={{ flexShrink: 1 }} contentContainerStyle={styles.modalContent}
+                keyboardShouldPersistTaps="handled" nestedScrollEnabled
                 pointerEvents={statusLoading ? "none" : "auto"}
               >
                 <CustomText style={styles.title}>Change Status</CustomText>
@@ -1835,14 +1837,10 @@ const LeadsDetails = () => {
                 <AntDesign name="close" size={22} color={color.mainTxtColor} />
               </TouchableOpacity> */}
 
-                <DropdownRNE
-                  placeholder="Select Status"
+                <LeadStatusDropdown
                   arrOfObj={filteredLeadStatus}
-                  keyValueGetOnSelect="_id"
-                  keyValueShowInBox="name"
                   initialValue={fields?.status}
                   onChange={(v) => onChange("status", v)}
-                  mode="auto"
                   dropdownStyle={{ height: 45 }}
                   disabledItems={["claimed", "assign", "re_assigned"]}
                 />
@@ -2003,7 +2001,7 @@ const LeadsDetails = () => {
                     </CustomText>
                   )}
                 </TouchableOpacity>
-              </View>
+              </ScrollView>
             </ModalWithBlur>
           )}
 

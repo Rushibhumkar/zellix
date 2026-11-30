@@ -3,6 +3,7 @@ import {
   StyleProp,
   StyleSheet,
   TextStyle,
+  useWindowDimensions,
   View,
   ViewStyle,
 } from "react-native";
@@ -57,37 +58,41 @@ const teamUsers = (teams = [], users = []) => {
 //
 
 interface TDropdownRNE {
-  arrOfObj: [];
+  arrOfObj: Record<string, any>[];
+  searchPlaceholder?: string;
+  searchQuery?: (keyword: string, label: string) => boolean;
+  getOptionAppearance?: (value: string) => { icon: React.ReactElement; color: string } | undefined;
+  popupMaxHeight?: number;
   keyValueShowInBox?: string;
   keyValueGetOnSelect?: string;
   placeholder?: string;
   error?: string;
-  containerStyle: StyleProp<ViewStyle>;
-  dropdownStyle: StyleProp<ViewStyle>;
-  keyName:
+  containerStyle?: StyleProp<ViewStyle>;
+  dropdownStyle?: StyleProp<ViewStyle>;
+  keyName?:
     | "agent"
     | "sr_manager"
     | "manager"
     | "team_lead"
     | "assistant_manager";
-  label: string;
+  label?: string;
   onChange: (a: {}) => void;
-  isMultiSelect: boolean;
-  dropdownPosition: "auto" | "top" | "bottom";
+  isMultiSelect?: boolean;
+  dropdownPosition?: "auto" | "top" | "bottom";
   initialValue: string | [string];
-  labelTextStyle: StyleProp<TextStyle>;
-  isAdvanceSearch: boolean;
-  isSearch: boolean;
-  mode: "auto" | "modal" | "default";
-  maxHeight: number;
-  onEndReached: any;
-  onEndReachedThreshold: any;
-  ListFooterComponent: any;
-  refreshControl: any;
-  onChangeText: any;
-  isLoading: boolean;
-  dpWidth: number;
-  onSelect: (a: any) => void;
+  labelTextStyle?: StyleProp<TextStyle>;
+  isAdvanceSearch?: boolean;
+  isSearch?: boolean;
+  mode?: "auto" | "modal" | "default";
+  maxHeight?: number;
+  onEndReached?: any;
+  onEndReachedThreshold?: any;
+  ListFooterComponent?: any;
+  refreshControl?: any;
+  onChangeText?: any;
+  isLoading?: boolean;
+  dpWidth?: number;
+  onSelect?: (a: any) => void;
   isCountryPicker?: boolean;
   disabled?: boolean;
   disabledItems?: string[];
@@ -101,6 +106,10 @@ const DropdownRNE = ({
   keyValueShowInBox = "name",
   keyValueGetOnSelect = "_id",
   placeholder,
+  searchPlaceholder = "Search...",
+  searchQuery,
+  getOptionAppearance,
+  popupMaxHeight,
   error,
   containerStyle,
   label,
@@ -131,6 +140,10 @@ const DropdownRNE = ({
   serverSearch = false,
 }: TDropdownRNE) => {
   //
+  const { height: windowHeight } = useWindowDimensions();
+  const compactHeight = popupMaxHeight === undefined
+    ? undefined
+    : Math.min(popupMaxHeight, Math.floor(windowHeight * 0.45));
   const { allUsers, team } = useSelector(selectUser);
   const [value, setValue] = useState(initialValue ?? null);
   const [selected, setSelected] = useState(initialValue ?? []);
@@ -166,12 +179,18 @@ const DropdownRNE = ({
 
   const renderItem = (item) => {
     const isDisabled = disabledItems.includes(item?.[keyValueGetOnSelect]);
+    const appearance = getOptionAppearance?.(item?.[keyValueGetOnSelect]);
     return (
       <View style={styles.item}>
+        {appearance && (
+          <View style={[styles.optionIcon, isDisabled && { opacity: 0.5 }]}>
+            {appearance.icon}
+          </View>
+        )}
         <CustomText
           style={[
             styles.textItem,
-            { color: isDisabled ? "#aaa" : color.mainTxtColor },
+            { color: isDisabled ? "#aaa" : appearance?.color ?? color.mainTxtColor },
           ]}
         >
           {item?.[keyValueShowInBox]}
@@ -187,6 +206,9 @@ const DropdownRNE = ({
       typeof item?.[keyValueShowInBox] === "string" &&
       !excludedItems.includes(item?.[keyValueGetOnSelect]),
   );
+  const selectedAppearance = typeof value === "string" && value
+    ? getOptionAppearance?.(value)
+    : undefined;
 
   return (
     <View style={[containerStyle]}>
@@ -199,9 +221,14 @@ const DropdownRNE = ({
         <Dropdown
           mode={mode}
           search={isSearch}
+          searchQuery={searchQuery}
+          accessibilityLabel={getOptionAppearance ? (label ?? placeholder) : undefined}
           style={[styles.dropdown, dropdownStyle]}
           placeholderStyle={styles.placeholderStyle}
-          selectedTextStyle={styles.selectedTextStyle}
+          selectedTextStyle={[
+            styles.selectedTextStyle,
+            selectedAppearance && { color: selectedAppearance.color, fontWeight: "600" },
+          ]}
           searchPlaceholderTextColor={color.strokeColor}
           inputSearchStyle={[
             styles.inputSearchStyle,
@@ -209,7 +236,7 @@ const DropdownRNE = ({
           ]}
           iconStyle={styles.iconStyle}
           data={
-            !serverSearch && searchText.trim()
+            !searchQuery && !serverSearch && searchText.trim()
               ? validData?.filter((item) =>
                   item[keyValueShowInBox]
                     .toLowerCase()
@@ -217,13 +244,13 @@ const DropdownRNE = ({
                 )
               : validData
           }
-          maxHeight={maxHeight}
+          maxHeight={compactHeight ?? maxHeight}
           labelField={keyValueShowInBox} //jis key ko show krna h
           valueField={keyValueGetOnSelect} //jis key ko set krna h
           placeholder={
             placeholder ? placeholder : label ? label : "placeholder"
           }
-          searchPlaceholder="Search..."
+          searchPlaceholder={searchPlaceholder}
           value={value}
           onChange={(item) => {
             const isDisabled = disabledItems.includes(
@@ -235,9 +262,9 @@ const DropdownRNE = ({
             onChange && onChange(item?.[keyValueGetOnSelect]);
             onSelect && onSelect(item);
           }}
-          // renderLeftIcon={() => (
-          //     <UpDownIcon transform={[{ rotate: '180deg' }]} style={{ marginRight: 10 }} />
-          // )}
+          renderLeftIcon={selectedAppearance
+            ? () => <View style={styles.optionIcon}>{selectedAppearance.icon}</View>
+            : undefined}
           renderRightIcon={() => (
             <UpDownIcon
               color={color.mainTxtColor}
@@ -245,13 +272,13 @@ const DropdownRNE = ({
             />
           )}
           renderItem={renderItem}
-          onFocus={() => setOpen((prev) => !prev)}
-          onBlur={() => setOpen((prev) => !prev)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
           dropdownPosition={dropdownPosition ?? "auto"}
           containerStyle={{
             borderRadius: 10,
             paddingVertical: 5,
-            maxHeight: 300,
+            maxHeight: compactHeight ?? 300,
             ...(dpWidth && { width: dpWidth }),
           }}
           disable={disabled} // 👈 ADD
@@ -287,7 +314,7 @@ const DropdownRNE = ({
             refreshControl: refreshControl,
           }}
           onChangeText={(text) => {
-            setSearchText(text);
+            if (!searchQuery) setSearchText(text);
             onChangeText && onChangeText(text);
           }}
         />
@@ -396,6 +423,7 @@ const styles = StyleSheet.create({
   icon: {
     marginRight: 5,
   },
+  optionIcon: { marginRight: 10 },
   item: {
     paddingVertical: 10,
     paddingHorizontal: 20,

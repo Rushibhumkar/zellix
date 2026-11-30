@@ -29,7 +29,7 @@ async function scenario(action, selection, empty = false, failPost = false, outs
       Accuracy: { High: 1 }, getCurrentPositionAsync: () => new Promise(resolve => { releaseLocation = () => resolve({ coords: { latitude: 1, longitude: 2, accuracy: 5 } }); }) },
     '../../components/AppToast': { AppToastHost: 'ToastHost', useAppToast: () => ({ error(...args) { errors.push(args); }, success() {} }) },
     '../../services/authApi/axiosInstance': { axiosInstance: { get: async () => ({ data: state }), post: async (_, body) => { posts.push(body); if (failPost) throw { response: { data: { message: 'Outside allowed location', code: 'MOBILE_OFFICE_PUNCH_DISABLED' } } }; return { data: state }; } } },
-    'react-native-element-dropdown': { Dropdown: 'Dropdown' }, '@tanstack/react-query': { useQuery: options => { query = options; return { data: empty ? [] : choices.map(choice => outside && choice._id === selection ? { ...choice, lat: 3 } : choice), isFetching: false, isError: false }; } },
+    '../../myComponentsHRM/SearchBox/AttendanceLocationSelect': { __esModule: true, default: 'Dropdown' }, '@tanstack/react-query': { useQuery: options => { query = options; return { data: empty ? [] : choices.map(choice => outside && choice._id === selection ? { ...choice, lat: 3 } : choice), isFetching: false, isError: false }; } },
     '../../services/hrmApi/siteVisitLocationsApi': { getAttendancePunchLocations() {} },
     '../../myComponentsHRM/ModalWithBlur/ModalWithBlur': { __esModule: true, default: 'Modal' },
   };
@@ -51,7 +51,7 @@ async function scenario(action, selection, empty = false, failPost = false, outs
   }
   const actionButton = all(tree, 'Pressable').find(node => node.props.accessibilityLabel === label);
   if (blockedReason) {
-    assert.equal(actionButton.props.disabled, false); // Existing tap-to-toast behavior is preserved.
+    assert.equal(actionButton.props.disabled, action.startsWith('CHECK')); // Preserve existing office eligibility and visit toast behavior.
     assert.ok(text(tree).includes(blockedReason));
     assert.ok(all(tree, 'Feather').some(icon => icon.props.name === 'info'));
     actionButton.props.onPress();
@@ -67,8 +67,11 @@ async function scenario(action, selection, empty = false, failPost = false, outs
   confirm.props.onPress(); await new Promise(setImmediate); assert.equal(posts.length, 0);
   if (empty) { assert.match(text(tree), /No allowed attendance locations/); return; }
   const picker = all(tree, 'Dropdown')[0];
-  assert.equal(picker.props.search, true); assert.equal(picker.props.labelField, 'displayName');
-  assert.match(picker.props.searchPlaceholder, /office/);
+  assert.equal(picker.props.open, false);
+  picker.props.onOpenChange(true); tree = render();
+  assert.equal(all(tree, 'Dropdown')[0].props.open, true);
+  assert.equal(all(tree, 'Modal')[0].props.scrollableContent, true);
+  assert.equal(all(tree, 'Modal')[0].props.contentHeight, undefined);
   picker.props.onChange(choices.find(choice => choice._id === selection)); tree = render();
   confirm = all(tree, 'Pressable').find(node => node.props.accessibilityLabel === 'Confirm'); assert.equal(confirm.props.disabled, false);
   all(tree, 'Modal')[0].props.overlay.props.ref.current = modalHost;
@@ -79,7 +82,7 @@ async function scenario(action, selection, empty = false, failPost = false, outs
   assert.equal(pending.props.disabled, true);
   assert.equal(all(pending, 'ActivityIndicator').length, 1);
   assert.match(text(pending), /Submitting/);
-  assert.equal(all(tree, 'Dropdown')[0].props.disable, true);
+  assert.equal(all(tree, 'Dropdown')[0].props.disabled, true);
   all(tree, 'Modal')[0].props.onClose(); assert.equal(all(render(), 'Modal')[0].props.visible, true);
   releaseLocation(); await new Promise(setImmediate);
   tree = render();
