@@ -429,6 +429,15 @@ const AllLeads = () => {
   // console.log("selectleadtypeseb4useeffecrt", selectLeadType);
 
   useEffect(() => {
+    if (!params?.claimReminderId) return;
+    dispatch(setLeadQueryKey(null));
+    setSelectedFolderId(""); setSelectedStatus("all");
+    setSearchValue(""); setDebouncedSearch("");
+    setSelectionMode(false); setSelected([]); setCameFromDashboard(false);
+    void queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getLead] });
+  }, [params?.claimReminderId]);
+
+  useEffect(() => {
     if (route?.params?.fromDashboard) {
       setCameFromDashboard(true);
     }
@@ -554,7 +563,7 @@ const AllLeads = () => {
         title={"Data Center"}
         totalCount={totalCount || 0}
         isWithAnimation
-        showBackIcon={false}
+        showBackIcon={params?.from === "notifications"}
         showActions={true}
         moduleName={"lead"}
         showSearch={showSearch}

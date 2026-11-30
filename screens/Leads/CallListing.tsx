@@ -1293,7 +1293,9 @@ const CallListing = () => {
         <Header
           title={userId ? `${userName} Calls` : "Calls"}
           onBack={() => {
-            if (from === "reports") {
+            if (from === "notifications") {
+            goBack();
+          } else if (from === "reports") {
               navigate("ReportsListing");
             } else {
               navigate(routeLead.allLead);
@@ -1340,7 +1342,9 @@ const CallListing = () => {
       <Header
         title={userId ? `${userName} Calls` : "Calls"}
         onBack={() => {
-          if (from === "reports") {
+          if (from === "notifications") {
+            goBack();
+          } else if (from === "reports") {
             navigate("ReportsListing");
           } else {
             navigate(routeLead.allLead);

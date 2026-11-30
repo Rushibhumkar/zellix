@@ -184,7 +184,7 @@ const DashboardHRMStack = () => {
   );
 };
 //AllUsersHRMStack
-const AllUsersHRMStack = () => {
+export const AllUsersHRMStack = () => {
   return (
     <Stack.Navigator>
       <Stack.Screen
@@ -225,7 +225,7 @@ const AllUsersHRMStack = () => {
 };
 
 //AttendanceNavigator
-const AttendanceStack = () => {
+export const AttendanceStack = () => {
   return (
     <Stack.Navigator initialRouteName="AllAttendance">
       <Stack.Screen
@@ -255,7 +255,7 @@ const AttendanceStack = () => {
 };
 
 //AllLeave
-const AllLeaveStack = () => {
+export const AllLeaveStack = () => {
   return (
     <Stack.Navigator>
       <Stack.Screen

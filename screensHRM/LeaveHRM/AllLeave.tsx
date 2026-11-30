@@ -13,7 +13,7 @@ import React, { useCallback, useState } from "react";
 import ContainerHRM from "../../myComponentsHRM/ContainerHRM/ContainerHRM";
 import TitleHRM from "../../myComponentsHRM/TitleHRM/TitleHRM";
 import RowLeaveInAllList from "../../myComponentsHRM/Row/RowLeaveInAllList";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import { routeLeave } from "../../utils/routesHRM";
 import AddIcon from "../../assets/svgHRM/AddIcon";
 import { useGetAllLeave } from "../../hooks/useGetQuerryHRM";
@@ -35,7 +35,8 @@ import { color } from "../../const/color";
 const AllLeave = () => {
   const { user } = useSelector(selectUser);
   const isAgent = user?.role === roleEnum.agent;
-  const { navigate } = useNavigation();
+  const { navigate, goBack } = useNavigation();
+  const fromNotifications = useRoute<any>().params?.from === "notifications";
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<HRMFilterValues>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -79,6 +80,7 @@ const AllLeave = () => {
   return (
     <ContainerHRM
       headingTitle="Leave"
+      onPressBack={fromNotifications ? goBack : undefined}
       totalCount={totalCount}
       onPressFilter={() => setFiltersOpen(true)}
       filterCount={hrmFilterCount(filters)}

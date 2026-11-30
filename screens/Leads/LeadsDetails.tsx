@@ -1515,7 +1515,7 @@ const LeadsDetails = () => {
   const handleLeadDetailsBack = () => {
     if (from === "reminders") {
       navigation.navigate("Reminders", { remindersActiveTab });
-    } else if (from === "callLogs") {
+    } else if (from === "callLogs" || from === "notifications") {
       navigation.goBack();
     } else {
       navigate(routeLead.allLead, { tabType: selectLeadType ?? detail?.type });
@@ -2496,7 +2496,7 @@ const LeadsDetails = () => {
                 navigation.navigate("Reminders", {
                   remindersActiveTab,
                 });
-              } else if (from === "callLogs") {
+              } else if (from === "callLogs" || from === "notifications") {
                 navigation.goBack();
               } else {
                 navigate(routeLead.allLead, {
@@ -2577,7 +2577,7 @@ const LeadsDetails = () => {
               navigation.navigate("Reminders", {
                 remindersActiveTab,
               });
-            } else if (from === "callLogs") {
+            } else if (from === "callLogs" || from === "notifications") {
               navigation.goBack();
             } else {
               navigate(routeLead.allLead, {

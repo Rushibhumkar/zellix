@@ -1,4 +1,4 @@
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { meetingMessage } from "../../utils/meetingLifecycle";
 import moment from "moment";
 import React, { useEffect, useState } from "react";
@@ -50,6 +50,7 @@ let bgByStatus = {
 const AllMeetings = () => {
   const queryClient = useQueryClient();
   const { navigate } = useNavigation();
+  const notificationEntry = useRoute<any>().params?.from === "notifications";
   // const isFocused = useIsFocused();
   const toast = useAppToast();
   const { pinnedItems, isPinned, togglePin, unpin } = usePinnedItems("meeting");
@@ -249,7 +250,7 @@ const AllMeetings = () => {
     <Container>
       <Header
         title={"Meetings"}
-        showBackIcon={false}
+        showBackIcon={notificationEntry}
         totalCount={totalCount}
         isWithAnimation
         showActions={true}

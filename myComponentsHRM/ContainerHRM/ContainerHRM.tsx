@@ -132,7 +132,7 @@ const ContainerHRM = ({
         }}
       >
         {onPressBack && (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back to dashboard"
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back"
             onPress={onPressBack} style={[styles.backButton, { marginRight: 12 }]}>
             <Feather name="arrow-left" size={20} color="#FFFFFF" />
           </TouchableOpacity>

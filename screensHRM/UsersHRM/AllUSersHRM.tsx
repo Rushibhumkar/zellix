@@ -14,7 +14,7 @@ import ContainerHRM from "../../myComponentsHRM/ContainerHRM/ContainerHRM";
 import TitleHRM from "../../myComponentsHRM/TitleHRM/TitleHRM";
 import RowOnLeave from "../../myComponentsHRM/Row/RowOnLeave";
 import RowEmployee from "../../myComponentsHRM/Row/RowEmployee";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import { routeUser } from "../../utils/routesHRM";
 import { color } from "../../const/color";
 import AddIcon from "../../assets/svgHRM/AddIcon";
@@ -34,7 +34,8 @@ import { Feather } from "@expo/vector-icons";
 import SlideFadeIn from "../../utils/animations/SlideFadeIn";
 
 const AllUSersHRM = () => {
-  const { navigate } = useNavigation();
+  const { navigate, goBack } = useNavigation();
+  const fromNotifications = useRoute<any>().params?.from === "notifications";
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<HRMFilterValues>({});
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -95,6 +96,7 @@ const AllUSersHRM = () => {
   return (
     <ContainerHRM
       headingTitle="Users"
+      onPressBack={fromNotifications ? goBack : undefined}
       totalCount={totalCount}
       onPressFilter={() => setFiltersOpen(true)}
       filterCount={hrmFilterCount(filters)}

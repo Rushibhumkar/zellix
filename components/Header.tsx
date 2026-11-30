@@ -1,3 +1,4 @@
+import { useGetNotificationInCRM } from "../hooks/useGetQuerryHRM";
 import { CommonActions, useNavigation } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import React, { useState } from "react";
@@ -94,6 +95,7 @@ const Header: React.FC<HeaderProps> = ({
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { user } = useSelector(selectUser);
+  const { unreadCount: notificationUnreadCount } = useGetNotificationInCRM({ id: showNotiIcon && title !== "Notification" ? user?._id : undefined });
   const [menuVisible, setMenuVisible] = React.useState(false);
   const dispatch = useDispatch();
   const [isLoading, setIsLoading] = useState(false);
@@ -389,7 +391,7 @@ const Header: React.FC<HeaderProps> = ({
                   onPress={() => navigate("Notification")}
                   style={styles.iconBtn}
                 >
-                  <View style={styles.iconBadge} />
+                  {(notificationUnreadCount ?? 0) > 0 && <View style={styles.iconBadge} />}
                   <Feather name="bell" size={20} color="#fff" />
                 </AnimatedPressable>
               )}
