@@ -8,6 +8,7 @@ import {
 import React, { useRef, useState } from "react";
 import { useMeetingMemberOptions } from "../../hooks/useMeetingLifecycle";
 import {
+  canAssignMeetingResponsible,
   combineMeetingDate,
   isMeetingConflict,
   meetingActions,
@@ -21,6 +22,7 @@ import {
 } from "../../utils/meetingLifecycle";
 import { Formik } from "formik";
 
+import ResponsiblePersonSelect from "../../components/Meeting/ResponsiblePersonSelect";
 import Header from "../../components/Header";
 import DropdownRNE from "../../myComponents/DropdownRNE/DropdownRNE";
 import { useSelector } from "react-redux";
@@ -89,7 +91,11 @@ const MeetingReschedule = () => {
   const meetings = params?.meetingDetails?.meetings;
   const lastMeeting = meetings?.[meetings.length - 1];
   const meeting = params?.meetingDetails;
-  const responsible = meeting?.responsibleUserId;
+  const defaultResponsible =
+    lastMeeting?.responsibleUserId || meeting?.responsibleUserId;
+  const [responsibleSelection, setResponsibleSelection] = useState("");
+  const canAssign = canAssignMeetingResponsible(user?.role);
+  const responsible = responsibleSelection || defaultResponsible;
   const memberQuery = useMeetingMemberOptions(user?._id);
   const inheritedMembers = lastMeeting?.members?.length
     ? lastMeeting.members
@@ -110,7 +116,7 @@ const MeetingReschedule = () => {
   const [isVisible, setIsVisible] = useState(false);
   const [message, setMessage] = useState(false);
 
-  myConsole("meetingsssss", meetings);
+  // myConsole("meetingsssss", meetings);
 
   const {
     handleChange,
@@ -138,7 +144,7 @@ const MeetingReschedule = () => {
       self: lastMeeting?.self ?? params?.meetingDetails?.self ?? true,
       members: inheritedMembers
         .map(meetingId)
-        .filter((id) => id !== meetingId(responsible)),
+        .filter((id) => id !== meetingId(defaultResponsible)),
       meetingMode: lastMeeting?.meetingMode || "physical",
       virtualMeetingLink: lastMeeting?.virtualMeetingLink || "",
     },
@@ -146,21 +152,41 @@ const MeetingReschedule = () => {
     onSubmit: async (value) => {
       try {
         setIsLoadingMeeting(true);
-        if (memberQuery.isPending || memberQuery.error || !Array.isArray(memberQuery.data))
-          throw new Error(meetingMessage(memberQuery.error, "Supporting members are still loading. Please try again."));
+        if (
+          memberQuery.isPending ||
+          memberQuery.error ||
+          !Array.isArray(memberQuery.data)
+        )
+          throw new Error(
+            meetingMessage(
+              memberQuery.error,
+              "Supporting members are still loading. Please try again.",
+            ),
+          );
         if (!meetingActions(meeting).reschedule)
           throw new Error(
             "This meeting is read-only. Refresh or request admin review.",
           );
         let sendData = {
           ...meetingVersion(meeting),
+          ...(canAssign &&
+            responsibleSelection && {
+              responsibleUserId: responsibleSelection,
+            }),
           scheduleDate: combineMeetingDate(value.date, value.time),
           meetingMode: value.meetingMode,
           location: value.location,
           remarks: value.remarks,
           productPitch: value.productPitch,
           coordinates: values?.coordinates,
-          members: meetingMembers(responsible, meetingSupportingMembers(responsible, value.members, memberQuery.data)),
+          members: meetingMembers(
+            responsible,
+            meetingSupportingMembers(
+              responsible,
+              value.members,
+              memberQuery.data,
+            ),
+          ),
           virtualMeetingLink: value.virtualMeetingLink,
         };
         if (new Date(sendData.scheduleDate).getTime() < Date.now()) {
@@ -211,7 +237,7 @@ const MeetingReschedule = () => {
     },
   );
 
-  myConsole("Formatted Time", formattedTime);
+  // myConsole("Formatted Time", formattedTime);
 
   const toggleMapViewModal = (v: any) => {
     setIsMapModalVisible(!isMapModalVisible);
@@ -264,13 +290,22 @@ const MeetingReschedule = () => {
             />
           </View>
 
-          <CustomText style={{ color: "#64748B", marginBottom: 12 }}>
-            Responsible:{" "}
-            {[responsible?.name, responsible?.lastName]
-              .filter(Boolean)
-              .join(" ") || meetingId(responsible)}{" "}
-            (always included)
-          </CustomText>
+          {canAssign ? (
+            <ResponsiblePersonSelect
+              userId={user?._id}
+              current={defaultResponsible}
+              selectedId={responsibleSelection}
+              onChange={setResponsibleSelection}
+            />
+          ) : (
+            <CustomText style={{ color: "#64748B", marginBottom: 12 }}>
+              Responsible:{" "}
+              {[responsible?.name, responsible?.lastName]
+                .filter(Boolean)
+                .join(" ") || meetingId(responsible)}{" "}
+              (always included)
+            </CustomText>
+          )}
           {!!memberQuery.error && (
             <CustomText color="#B91C1C">
               {meetingMessage(memberQuery.error)}
@@ -292,8 +327,21 @@ const MeetingReschedule = () => {
             keyValueGetOnSelect="_id"
             label="Supporting members (Optional)"
             placeholder="Select members"
-            initialValue={meetingSupportingMembers(responsible, values.members, memberQuery.data || [])}
-            onChange={(value) => setFieldValue("members", meetingSupportingMembers(responsible, value as any[], memberQuery.data || []))}
+            initialValue={meetingSupportingMembers(
+              responsible,
+              values.members,
+              memberQuery.data || [],
+            )}
+            onChange={(value) =>
+              setFieldValue(
+                "members",
+                meetingSupportingMembers(
+                  responsible,
+                  value as any[],
+                  memberQuery.data || [],
+                ),
+              )
+            }
             disabled={memberQuery.isPending || !!memberQuery.error}
             excludedItems={[meetingId(responsible)]}
             isSearch

@@ -1,10 +1,31 @@
-import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
+import {
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+} from "@react-navigation/native";
 import { useFormik } from "formik";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useExistingMeetingForLead, useMeetingEligibility, useMeetingMemberOptions } from "../../hooks/useMeetingLifecycle";
+import {
+  useExistingMeetingForLead,
+  useMeetingEligibility,
+  useMeetingMemberOptions,
+} from "../../hooks/useMeetingLifecycle";
 import { openExistingMeeting } from "../../utils/meetingNavigation";
 import { meetingLeadOptions } from "../../utils/meetingLeadOptions";
-import { combineMeetingDate, isMeetingConflict, latestMeetingEntry, meetingActions, meetingId, meetingMembers, meetingSupportingMembers, meetingMessage, meetingRequestId, meetingSuccess, meetingVersion } from "../../utils/meetingLifecycle";
+import {
+  canAssignMeetingResponsible,
+  combineMeetingDate,
+  isMeetingConflict,
+  latestMeetingEntry,
+  meetingActions,
+  meetingId,
+  meetingMembers,
+  meetingSupportingMembers,
+  meetingMessage,
+  meetingRequestId,
+  meetingSuccess,
+  meetingVersion,
+} from "../../utils/meetingLifecycle";
 import {
   ActivityIndicator,
   Pressable,
@@ -45,6 +66,8 @@ import { useSelector } from "react-redux";
 import { Feather } from "@expo/vector-icons";
 import { useAppToast } from "../../components/AppToast";
 import { routeMeeting } from "../../utils/routes";
+
+import ResponsiblePersonSelect from "../../components/Meeting/ResponsiblePersonSelect";
 
 const AddMeeting = () => {
   const queryClient = useQueryClient();
@@ -97,12 +120,18 @@ const AddMeeting = () => {
   const [searchValue, setSearchValue] = useState("");
   const [selectedLeadOption, setSelectedLeadOption] = useState<any>(null);
   const [isUpdateFrom, setIsUpdateFrom] = useState(data?.lead?._id);
-  const searchOnlyAssignedLeads = ![
-    "sup_admin",
-    "sub_admin",
-    "developer",
-    "sr_manager", "pnl", "manager", "assistant_manager", "team_lead",
-  ].includes(user?.role);
+  const searchOnlyAssignedLeads =
+    !canAssignMeetingResponsible(user?.role) &&
+    ![
+      "sup_admin",
+      "sub_admin",
+      "developer",
+      "sr_manager",
+      "pnl",
+      "manager",
+      "assistant_manager",
+      "team_lead",
+    ].includes(user?.role);
   //react query lead
   const {
     data: leadList,
@@ -115,10 +144,6 @@ const AddMeeting = () => {
     individual: searchOnlyAssignedLeads,
   });
 
-  const { data: leadDetail, isLoading: loadingLead } = useGetLeadById(
-    data?.lead?._id,
-  );
-
   const mappedMeetingStatus =
     incomingStatus === "meeting_scheduled"
       ? "schedule"
@@ -129,20 +154,24 @@ const AddMeeting = () => {
           : "";
 
   const sourceMeeting = latestMeetingEntry(data) || followUpSource;
+  const assignmentOnly =
+    isUpdate &&
+    canAssignMeetingResponsible(user?.role) &&
+    sourceMeeting?.capabilities?.manage === false;
   const selfMemberId = isUpdate
-    ? meetingId(data?.responsibleUserId)
+    ? meetingId(sourceMeeting?.responsibleUserId || data?.responsibleUserId)
     : String(user?._id);
-  const defaultAgents = (sourceMeeting?.members?.length
-    ? sourceMeeting.members.map((member) => member?._id || member)
-    : isFollowUp || isUpdate ? [data?.createdBy?._id || data?.createdBy].filter(Boolean) : [])
-    .filter((memberId) => String(memberId) !== selfMemberId);
+  const defaultAgents = (
+    sourceMeeting?.members?.length
+      ? sourceMeeting.members.map((member) => member?._id || member)
+      : isFollowUp || isUpdate
+        ? [data?.createdBy?._id || data?.createdBy].filter(Boolean)
+        : []
+  ).filter((memberId) => String(memberId) !== selfMemberId);
 
   useEffect(() => {
-    if (
-      isFollowUp ||
-      returnedMeetingDraft?.date ||
-      returnedMeetingDraft?.time
-    ) return;
+    if (isFollowUp || returnedMeetingDraft?.date || returnedMeetingDraft?.time)
+      return;
     setTempDate({
       date: sourceMeeting?.scheduleDate
         ? new Date(sourceMeeting.scheduleDate)
@@ -164,9 +193,14 @@ const AddMeeting = () => {
     touched,
     setFieldValue,
   } = useFormik({
-    validationSchema: addMeetingSchema,
+    validationSchema: assignmentOnly ? undefined : addMeetingSchema,
     initialValues: {
-      lead: returnedLead?._id ?? returnedMeetingDraft?.lead ?? data?.lead?._id ?? "",
+      responsibleUserId: "",
+      lead:
+        returnedLead?._id ??
+        returnedMeetingDraft?.lead ??
+        data?.lead?._id ??
+        "",
       productPitch:
         returnedMeetingDraft?.productPitch ??
         sourceMeeting?.productPitch ??
@@ -186,11 +220,12 @@ const AddMeeting = () => {
       virtualMeetingLink:
         returnedMeetingDraft?.virtualMeetingLink ??
         (sourceMeeting?.virtualMeetingLink || ""),
-      remarks:
-        returnedMeetingDraft?.remarks ?? (sourceMeeting?.remarks || ""),
-      status: isUpdate ? sourceMeeting?.status : isFollowUp
-        ? "schedule"
-        : returnedMeetingDraft?.status ?? mappedMeetingStatus,
+      remarks: returnedMeetingDraft?.remarks ?? (sourceMeeting?.remarks || ""),
+      status: isUpdate
+        ? sourceMeeting?.status
+        : isFollowUp
+          ? "schedule"
+          : (returnedMeetingDraft?.status ?? mappedMeetingStatus),
       self:
         returnedMeetingDraft?.self ?? sourceMeeting?.self ?? data?.self ?? true,
       agents: returnedMeetingDraft?.agents ?? defaultAgents,
@@ -200,38 +235,108 @@ const AddMeeting = () => {
         (sourceMeeting?.coordinates || { lat: null, lng: null }),
     },
     onSubmit: async (value) => {
-      if (!tempDate?.date || !tempDate?.time) {
+      if (assignmentOnly && !value.responsibleUserId) return;
+      if (!assignmentOnly && (!tempDate?.date || !tempDate?.time)) {
         setDateTimeError("Meeting date and time is required");
         return;
       }
 
       setDateTimeError("");
       if (isUpdate && !meetingActions(data).edit) {
-        toast.error("This meeting is read-only. Refresh or ask an admin to review its history.");
+        toast.error(
+          "This meeting is read-only. Refresh or ask an admin to review its history.",
+        );
         return;
       }
       setLoading(true);
       try {
-        if (memberQuery.isPending || memberQuery.error || !Array.isArray(memberQuery.data)) throw new Error(meetingMessage(memberQuery.error, "Supporting members are still loading. Please try again."));
+        if (
+          !assignmentOnly &&
+          (memberQuery.isPending ||
+            memberQuery.error ||
+            !Array.isArray(memberQuery.data))
+        )
+          throw new Error(
+            meetingMessage(
+              memberQuery.error,
+              "Supporting members are still loading. Please try again.",
+            ),
+          );
         const eligible = isUpdate ? null : await eligibility.refetch();
-        if (!isUpdate && (eligible?.error || (!eligible?.data?.allowed && !requestRef.current))) throw new Error(eligible?.data?.reason || meetingMessage(eligible?.error, "Unable to verify lead eligibility. Please try again."));
-        const self = isUpdate ? Boolean(sourceMeeting?.self) : eligible?.data?.self === true;
-        const responsible = isUpdate ? data?.responsibleUserId : eligible?.data?.responsible;
-        const tempDa = isUpdate ? sourceMeeting.scheduleDate : combineMeetingDate(tempDate.date, tempDate.time);
+        if (
+          !isUpdate &&
+          (eligible?.error || (!eligible?.data?.allowed && !requestRef.current))
+        )
+          throw new Error(
+            eligible?.data?.reason ||
+              meetingMessage(
+                eligible?.error,
+                "Unable to verify lead eligibility. Please try again.",
+              ),
+          );
+        const self = isUpdate
+          ? Boolean(sourceMeeting?.self)
+          : eligible?.data?.self === true;
+        const responsibleUserId = canAssignMeetingResponsible(user?.role)
+          ? value.responsibleUserId
+          : "";
+        const responsible =
+          responsibleUserId ||
+          (isUpdate
+            ? sourceMeeting?.responsibleUserId || data?.responsibleUserId
+            : eligible?.data?.responsible);
+        const responsibility = responsibleUserId ? { responsibleUserId } : {};
+        const tempDa = isUpdate
+          ? sourceMeeting.scheduleDate
+          : combineMeetingDate(tempDate.date, tempDate.time);
+        if (isFollowUp) {
+          const selectedTime = new Date(tempDa).getTime();
+          const conducted = value.status === "conducted";
+          if (conducted ? selectedTime > Date.now() : selectedTime < Date.now()) {
+            setDateTimeError(conducted
+              ? "Choose a past date and time for a conducted meeting."
+              : "Choose a future date and time for a scheduled meeting.");
+            return;
+          }
+        }
         let sendData = {
           ...values,
+          status: value.status,
+          responsibleUserId: undefined,
+          ...responsibility,
           self,
-          members: meetingMembers(responsible, meetingSupportingMembers(responsible, values.agents, memberQuery.data)),
+          members: meetingMembers(
+            responsible,
+            meetingSupportingMembers(
+              responsible,
+              values.agents,
+              memberQuery.data || [],
+            ),
+          ),
           scheduleDate: tempDa,
         };
         const context = isUpdate || isFollowUp ? meetingVersion(data) : {};
-        if (!isUpdate && !eligible?.data?.allowed && requestRef.current?.signature !== JSON.stringify({ ...sendData, ...context })) throw new Error(eligible?.data?.reason || "Refresh lead eligibility before creating this meeting.");
-        const requestId = meetingRequestId(requestRef, { ...sendData, ...context });
+        if (
+          !isUpdate &&
+          !eligible?.data?.allowed &&
+          requestRef.current?.signature !==
+            JSON.stringify({ ...sendData, ...context })
+        )
+          throw new Error(
+            eligible?.data?.reason ||
+              "Refresh lead eligibility before creating this meeting.",
+          );
+        const requestId = meetingRequestId(requestRef, {
+          ...sendData,
+          ...context,
+        });
         if (isFollowUp) {
           const res = await addMeetingEntry(data._id, {
             ...meetingVersion(data),
             requestId,
             sourceEntryId: followUpSource._id,
+            ...responsibility,
+            status: sendData.status,
             scheduleDate: tempDa,
             meetingMode: values.meetingMode,
             location: values.location,
@@ -246,15 +351,28 @@ const AddMeeting = () => {
             queryClient.invalidateQueries({
               queryKey: [queryKeyCRM.getMeetingById, data._id],
             }),
-            queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getMeeting] }),
+            queryClient.invalidateQueries({
+              queryKey: [queryKeyCRM.getMeeting],
+            }),
           ]);
           toast.success(res?.data?.message || "Meeting added successfully");
-          if (res?.data?.meetingId && String(res.data.meetingId) !== String(data._id)) navigate(routeMeeting.MeetingDetails, { item: { _id: res.data.meetingId } });
+          if (
+            res?.data?.meetingId &&
+            String(res.data.meetingId) !== String(data._id)
+          )
+            navigate(routeMeeting.MeetingDetails, {
+              item: { _id: res.data.meetingId },
+            });
           else goBack();
         } else if (isUpdate) {
           let res = await updateMeeting({
             id: data?._id,
-            data: { ...sendData, status: sourceMeeting.status, ...meetingVersion(data) },
+            data: {
+              ...(assignmentOnly
+                ? responsibility
+                : { ...sendData, status: sourceMeeting.status }),
+              ...meetingVersion(data),
+            },
           });
           // myConsole("update", resUpdate?.data)
           // setIsVisible(true);
@@ -294,14 +412,19 @@ const AddMeeting = () => {
           // A concurrent creation may win after eligibility was checked. Keep
           // its existing-meeting link even if the subsequent refresh is offline.
           if (!isUpdate && error?.response?.data?.meetingId) {
-            queryClient.setQueryData(["meetingEligibility", user?._id, values.lead], (previous: any) => ({
-              ...previous,
-              allowed: false,
-              reason: meetingMessage(error),
-              meetingId: error.response.data.meetingId,
-            }));
+            queryClient.setQueryData(
+              ["meetingEligibility", user?._id, values.lead],
+              (previous: any) => ({
+                ...previous,
+                allowed: false,
+                reason: meetingMessage(error),
+                meetingId: error.response.data.meetingId,
+              }),
+            );
           }
-          await queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getMeetingById, data?._id] });
+          await queryClient.invalidateQueries({
+            queryKey: [queryKeyCRM.getMeetingById, data?._id],
+          });
           await eligibility.refetch();
           if (isUpdate || isFollowUp) goBack();
         }
@@ -314,19 +437,73 @@ const AddMeeting = () => {
     },
   });
   const eligibility = useMeetingEligibility(values.lead, user?._id, !isUpdate);
-  const existingMeeting = useExistingMeetingForLead(values.lead, user?._id, eligibility.data, !isUpdate);
-  const existingMeetingId = meetingId(eligibility.data?.meetingId || existingMeeting.data);
+  const existingMeeting = useExistingMeetingForLead(
+    values.lead,
+    user?._id,
+    eligibility.data,
+    !isUpdate,
+  );
+  const existingMeetingId = meetingId(
+    eligibility.data?.meetingId || existingMeeting.data,
+  );
   const memberQuery = useMeetingMemberOptions(user?._id);
-  useFocusEffect(useCallback(() => {
-    if (!isUpdate && values.lead) void eligibility.refetch({ cancelRefetch: false });
-  }, [isUpdate, values.lead, eligibility.refetch]));
+  useFocusEffect(
+    useCallback(() => {
+      if (!isUpdate && values.lead)
+        void eligibility.refetch({ cancelRefetch: false });
+    }, [isUpdate, values.lead, eligibility.refetch]),
+  );
   const blockedEligibility = !isUpdate && eligibility.data?.allowed === false;
-  const submitDisabled = isLoading || memberQuery.isPending || !!memberQuery.error || !Array.isArray(memberQuery.data)
-    || (!isUpdate && (eligibility.isFetching || !!eligibility.error || (!eligibility.data?.allowed && !requestRef.current)));
-  const responsible = isUpdate ? data?.responsibleUserId : eligibility.data?.responsible;
-  const memberOptions = (memberQuery.data || []).filter((member: any) => meetingId(member) !== meetingId(responsible)).map((member: any) => ({ ...member, name: [member.name, member.lastName].filter(Boolean).join(" ") }));
+  const submitDisabled =
+    isLoading ||
+    (assignmentOnly
+      ? !values.responsibleUserId
+      : memberQuery.isPending ||
+        !!memberQuery.error ||
+        !Array.isArray(memberQuery.data)) ||
+    (!isUpdate &&
+      (eligibility.isFetching ||
+        !!eligibility.error ||
+        (!eligibility.data?.allowed && !requestRef.current)));
+  const eligibleResponsible = eligibility.data?.responsible;
+  const needsOwnerFallback =
+    !isUpdate &&
+    Boolean(values.lead) &&
+    !eligibleResponsible &&
+    Boolean(eligibility.data || eligibility.error);
+  const { data: leadDetail, isLoading: loadingLeadDetail } = useGetLeadById(
+    isUpdateFrom || needsOwnerFallback ? values.lead : undefined,
+    true,
+  );
+  const selectedLeadDetail =
+    meetingId(leadDetail) === meetingId(values.lead) ? leadDetail : undefined;
+  const leadAssignee = selectedLeadDetail?.assign;
+  const fallbackResponsible =
+    leadAssignee?.name || leadAssignee?.lastName ? leadAssignee : undefined;
+  const loadingResponsible = Boolean(
+    !isUpdate &&
+    values.lead &&
+    user?._id &&
+    ((!eligibility.data && !eligibility.error) ||
+      (needsOwnerFallback && loadingLeadDetail)),
+  );
+  const defaultResponsible = isUpdate
+    ? sourceMeeting?.responsibleUserId || data?.responsibleUserId
+    : eligibleResponsible || fallbackResponsible;
+  const responsible = values.responsibleUserId || defaultResponsible;
+  const canAssign = canAssignMeetingResponsible(user?.role);
   useEffect(() => {
-    if (!isUpdate && typeof eligibility.data?.self === "boolean") void setFieldValue("self", eligibility.data.self);
+    if (!isUpdate) void setFieldValue("responsibleUserId", "");
+  }, [isUpdate, values.lead, setFieldValue]);
+  const memberOptions = (memberQuery.data || [])
+    .filter((member: any) => meetingId(member) !== meetingId(responsible))
+    .map((member: any) => ({
+      ...member,
+      name: [member.name, member.lastName].filter(Boolean).join(" "),
+    }));
+  useEffect(() => {
+    if (!isUpdate && typeof eligibility.data?.self === "boolean")
+      void setFieldValue("self", eligibility.data.self);
   }, [isUpdate, eligibility.data?.self, values.lead]);
 
   useEffect(() => {
@@ -377,7 +554,10 @@ const AddMeeting = () => {
   };
 
   const leadOptions = meetingLeadOptions(leadList || [], values.lead, [
-    selectedLeadOption, returnedLead, leadDetail, data?.lead,
+    selectedLeadOption,
+    returnedLead,
+    selectedLeadDetail,
+    data?.lead,
   ]);
 
   const handleAddLeadFromMeeting = () => {
@@ -434,40 +614,40 @@ const AddMeeting = () => {
             {!isUpdateFrom ? (
               <>
                 <DropdownRNE
-                arrOfObj={leadOptions}
-                keyValueGetOnSelect="_id"
-                keyValueShowInBox="name"
-                label="Choose Lead *"
-                placeholder="Lead..."
-                onChange={(a) => {
-                  setFieldValue("lead", a);
-                  setFieldValue("self", true);
-                  setFieldValue("agents", []);
-                }}
-                onSelect={(lead) => setSelectedLeadOption(lead)}
-                containerStyle={{ marginBottom: 15 }}
-                onBlur={handleBlur("lead")}
-                initialValue={values?.lead}
-                isSearch
-                maxHeight={300}
-                mode="modal"
-                //
-                onEndReached={onEndReach}
-                onEndReachedThreshold={0.5}
-                ListFooterComponent={
-                  isFetchingNextPage && (
-                    <ActivityIndicator size={"small"} color={"#002E6B"} />
-                  )
-                }
-                refreshControl={
-                  <RefreshControl
-                    refreshing={refreshing}
-                    onRefresh={onRefresh}
-                  />
-                }
-                onChangeText={(v) => handleSearchChange(v)}
-                isLoading={loading}
-                serverSearch
+                  arrOfObj={leadOptions}
+                  keyValueGetOnSelect="_id"
+                  keyValueShowInBox="name"
+                  label="Choose Lead *"
+                  placeholder="Lead..."
+                  onChange={(a) => {
+                    setFieldValue("lead", a);
+                    setFieldValue("self", true);
+                    setFieldValue("agents", []);
+                  }}
+                  onSelect={(lead) => setSelectedLeadOption(lead)}
+                  containerStyle={{ marginBottom: 15 }}
+                  onBlur={handleBlur("lead")}
+                  initialValue={values?.lead}
+                  isSearch
+                  maxHeight={300}
+                  mode="modal"
+                  //
+                  onEndReached={onEndReach}
+                  onEndReachedThreshold={0.5}
+                  ListFooterComponent={
+                    isFetchingNextPage && (
+                      <ActivityIndicator size={"small"} color={"#002E6B"} />
+                    )
+                  }
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={onRefresh}
+                    />
+                  }
+                  onChangeText={(v) => handleSearchChange(v)}
+                  isLoading={loading}
+                  serverSearch
                 />
                 <Pressable
                   onPress={handleAddLeadFromMeeting}
@@ -485,8 +665,18 @@ const AddMeeting = () => {
             ) : (
               <IllusionBox
                 title="Lead"
-                value={leadDetail?.clientName || leadDetail?.name || ""}
-                onPress={isFollowUp || isUpdate ? undefined : () => setIsUpdateFrom(false)}
+                value={
+                  selectedLeadDetail?.clientName ||
+                  selectedLeadDetail?.name ||
+                  data?.lead?.clientName ||
+                  data?.lead?.name ||
+                  ""
+                }
+                onPress={
+                  isFollowUp || isUpdate
+                    ? undefined
+                    : () => setIsUpdateFrom(false)
+                }
               />
             )}
 
@@ -494,291 +684,472 @@ const AddMeeting = () => {
               <CustomText style={styles.errorText}>{errors?.lead}</CustomText>
             )}
 
-            {!isUpdate && Boolean(values.lead) && (blockedEligibility || eligibility.error || eligibility.isFetching) && (
-              <View accessibilityRole="alert" style={styles.eligibilityNotice}>
-                <View style={styles.eligibilityNoticeRow}>
-                  <Feather name="alert-triangle" size={18} color="#B45309" />
-                  <CustomText style={styles.eligibilityNoticeText}>
-                    {blockedEligibility
-                      ? eligibility.data?.reason || "This lead cannot have another meeting yet. Conduct or cancel its open meeting first."
-                      : eligibility.error
-                        ? meetingMessage(eligibility.error, "Unable to check meeting eligibility. Please retry.")
-                        : "Checking whether this lead can have a new meeting…"}
-                  </CustomText>
-                </View>
-                {blockedEligibility && !!existingMeetingId && (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Open existing meeting" onPress={() => { if (!openExistingMeeting(navigation, existingMeetingId)) toast.error("Meeting details are not available in your current navigation. Please check Meeting access."); }} style={styles.existingMeetingButton}>
-                    <Feather name="external-link" size={15} color="#92400E" />
-                    <CustomText style={styles.existingMeetingText}>Open existing meeting</CustomText>
-                  </Pressable>
-                )}
-                {blockedEligibility && !eligibility.data?.meetingId && existingMeeting.isFetching && <CustomText style={styles.eligibilityNoticeText}>Finding the existing meeting…</CustomText>}
-                {blockedEligibility && !!existingMeeting.error && <Pressable accessibilityRole="button" accessibilityLabel="Retry finding existing meeting" onPress={() => existingMeeting.refetch()} style={styles.existingMeetingButton}><CustomText style={styles.existingMeetingText}>Unable to load the existing meeting. Tap to retry.</CustomText></Pressable>}
-                {!!eligibility.error && <Pressable accessibilityRole="button" accessibilityLabel="Retry eligibility check" onPress={() => eligibility.refetch()} style={styles.existingMeetingButton}><CustomText style={styles.existingMeetingText}>Retry eligibility check</CustomText></Pressable>}
-              </View>
-            )}
-
-            {isFollowUp || isUpdate ? (
-              <IllusionBox title="Status" value={isFollowUp ? "Meeting Scheduled" : sourceMeeting?.status} onPress={undefined} />
-            ) : (
-            <DropdownRNE
-              label="Status *"
-              placeholder="Status"
-              containerStyle={{ marginBottom: 15 }}
-              arrOfObj={[
-                {
-                  name: "Meeting Schedule",
-                  _id: "schedule",
-                  value: "l",
-                },
-                {
-                  name: "Meeting Conducted",
-                  _id: "conducted",
-                  value: "o",
-                },
-              ]}
-              keyValueShowInBox="name"
-              keyValueGetOnSelect="_id"
-              onChange={(a) => setFieldValue("status", a)}
-              initialValue={values?.status}
-            />
-            )}
-            {errors.status && touched.status && (
-              <CustomText style={styles.errorText}>{errors.status}</CustomText>
-            )}
-            <CustomInput
-              label="Product Pitch"
-              placeholder="Product Pitch"
-              containerStyle={{ marginBottom: 15 }}
-              onChangeText={handleChange("productPitch")}
-              onBlur={handleBlur("productPitch")}
-              value={values?.productPitch}
-            />
-            {errors.productPitch && touched.productPitch && (
-              <CustomText style={styles.errorText}>
-                {errors.productPitch}
-              </CustomText>
-            )}
-
-            <CustomInput
-              label="Client Address"
-              containerStyle={{ marginBottom: 15 }}
-              onChangeText={handleChange("clientAddress")}
-              onBlur={handleBlur("clientAddress")}
-              value={values?.clientAddress}
-            />
-            {errors.clientAddress && touched.clientAddress && (
-              <CustomText style={styles.errorText}>
-                {errors.clientAddress}
-              </CustomText>
-            )}
-            <CustomInput
-              label="Client City"
-              placeholder="Client City"
-              containerStyle={{ marginBottom: 15 }}
-              onChangeText={handleChange("clientCity")}
-              value={values?.clientCity}
-              onBlur={handleBlur("clientCity")}
-            />
-            {errors.clientCity && touched.clientCity && (
-              <CustomText style={styles.errorText}>
-                {errors.clientCity}
-              </CustomText>
-            )}
-
-            <CustomInput
-              label="Client Country"
-              placeholder="Client Country"
-              containerStyle={{ marginBottom: 15 }}
-              onChangeText={handleChange("clientCountry")}
-              onBlur={handleBlur("clientCountry")}
-              value={values?.clientCountry}
-            />
-            {errors.clientCountry && touched.clientCountry && (
-              <CustomText style={styles.errorText}>
-                {errors.clientCountry}
-              </CustomText>
-            )}
-            <View style={styles.meetingTypeContainer}>
-              <CustomText style={styles.requiredLabel}>
-                Meeting Type *
-              </CustomText>
-              <View style={styles.radioRow}>
-                {["physical", "virtual"].map((meetingMode) => (
-                  <Pressable
-                    key={meetingMode}
-                    accessibilityRole="radio"
-                    accessibilityState={{
-                      selected: values.meetingMode === meetingMode,
-                    }}
-                    style={styles.radioOption}
-                    onPress={() => {
-                      setFieldValue("meetingMode", meetingMode);
-                      if (meetingMode === "physical") {
-                        setFieldValue("virtualMeetingLink", "");
-                      } else {
-                        setFieldValue("location", "");
-                        setFieldValue("coordinates", { lat: null, lng: null });
-                      }
-                    }}
-                  >
-                    <View
-                      style={[
-                        styles.radioOuter,
-                        values.meetingMode === meetingMode &&
-                          styles.radioOuterSelected,
-                      ]}
-                    >
-                      {values.meetingMode === meetingMode && (
-                        <View style={styles.radioInner} />
-                      )}
-                    </View>
-                    <CustomText style={styles.radioLabel}>
-                      {meetingMode === "physical" ? "Physical" : "Virtual"}
-                    </CustomText>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-            {values.meetingMode === "physical" ? (
-              <View>
+            {!isUpdate &&
+              Boolean(values.lead) &&
+              (blockedEligibility ||
+                eligibility.error ||
+                (eligibility.isFetching && !loadingResponsible)) && (
                 <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
+                  accessibilityRole="alert"
+                  style={styles.eligibilityNotice}
                 >
-                  <CustomText
-                    marginBottom={10}
-                    fontSize={16}
-                    fontWeight="500"
-                    style={{ color: color.mainTxtColor }}
-                  >
-                    Meeting Location *
-                  </CustomText>
-                  {values?.coordinates?.lng && (
-                    <Feather
-                      name="map-pin"
-                      size={20}
-                      color="#2D67C6"
-                      style={{ padding: 5 }}
-                      onPress={() => navigateToMapApp(values?.coordinates)}
-                      // onPress={toggleMapViewModal}
-                    />
+                  <View style={styles.eligibilityNoticeRow}>
+                    <Feather name="alert-triangle" size={18} color="#B45309" />
+                    <CustomText style={styles.eligibilityNoticeText}>
+                      {blockedEligibility
+                        ? eligibility.data?.reason ||
+                          "This lead cannot have another meeting yet. Conduct or cancel its open meeting first."
+                        : eligibility.error
+                          ? meetingMessage(
+                              eligibility.error,
+                              "Unable to check meeting eligibility. Please retry.",
+                            )
+                          : "Checking whether this lead can have a new meeting…"}
+                    </CustomText>
+                  </View>
+                  {blockedEligibility && !!existingMeetingId && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Open existing meeting"
+                      onPress={() => {
+                        if (!openExistingMeeting(navigation, existingMeetingId))
+                          toast.error(
+                            "Meeting details are not available in your current navigation. Please check Meeting access.",
+                          );
+                      }}
+                      style={styles.existingMeetingButton}
+                    >
+                      <Feather name="external-link" size={15} color="#92400E" />
+                      <CustomText style={styles.existingMeetingText}>
+                        Open existing meeting
+                      </CustomText>
+                    </Pressable>
+                  )}
+                  {blockedEligibility &&
+                    !eligibility.data?.meetingId &&
+                    existingMeeting.isFetching && (
+                      <CustomText style={styles.eligibilityNoticeText}>
+                        Finding the existing meeting…
+                      </CustomText>
+                    )}
+                  {blockedEligibility && !!existingMeeting.error && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Retry finding existing meeting"
+                      onPress={() => existingMeeting.refetch()}
+                      style={styles.existingMeetingButton}
+                    >
+                      <CustomText style={styles.existingMeetingText}>
+                        Unable to load the existing meeting. Tap to retry.
+                      </CustomText>
+                    </Pressable>
+                  )}
+                  {!!eligibility.error && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Retry eligibility check"
+                      onPress={() => eligibility.refetch()}
+                      style={styles.existingMeetingButton}
+                    >
+                      <CustomText style={styles.existingMeetingText}>
+                        Retry eligibility check
+                      </CustomText>
+                    </Pressable>
                   )}
                 </View>
-                <CustomGooglePlacesSearch
-                  handleBlur={() => handleBlur("location")}
-                  onPress={(data, details) => {
-                    setFieldValue("location", data.description);
-                    setFieldValue("coordinates", {
-                      lat: details?.geometry?.location?.lat,
-                      lng: details?.geometry?.location?.lng,
-                    });
-                  }}
-                  defaultValue={values?.location}
+              )}
+
+            {canAssign && values.lead ? (
+              <ResponsiblePersonSelect
+                userId={user?._id}
+                current={defaultResponsible}
+                loadingCurrent={loadingResponsible}
+                selectedId={values.responsibleUserId}
+                onChange={(id) => setFieldValue("responsibleUserId", id)}
+              />
+            ) : loadingResponsible ? (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  marginBottom: 12,
+                }}
+              >
+                <ActivityIndicator
+                  color="#2E67BE"
+                  accessibilityLabel="Loading responsible person"
                 />
-                {errors.location && touched.location && (
-                  <CustomText style={styles.errorText}>
-                    {errors.location}
-                  </CustomText>
-                )}
+                <CustomText color="#64748B">
+                  Loading responsible person…
+                </CustomText>
               </View>
             ) : (
+              <CustomText style={{ color: "#64748B", marginBottom: 12 }}>
+                {responsible
+                  ? `Responsible: ${[responsible.name, responsible.lastName].filter(Boolean).join(" ") || meetingId(responsible)} (always included)`
+                  : values.lead
+                    ? "Responsible person unavailable."
+                    : "Select a lead to verify responsibility."}
+              </CustomText>
+            )}
+            {!assignmentOnly && (
               <>
-                <CustomInput
-                  label="Virtual Meeting Platform / Link *"
-                  placeholder="Meet, Teams, etc."
-                  containerStyle={{ marginBottom: 15 }}
-                  onChangeText={handleChange("virtualMeetingLink")}
-                  onBlur={handleBlur("virtualMeetingLink")}
-                  value={values?.virtualMeetingLink}
-                />
-                {errors.virtualMeetingLink && touched.virtualMeetingLink && (
+                {isUpdate ? (
+                  <IllusionBox
+                    title="Status"
+                    value={sourceMeeting?.status}
+                    onPress={undefined}
+                  />
+                ) : (
+                  <DropdownRNE
+                    label="Status *"
+                    placeholder="Status"
+                    containerStyle={{ marginBottom: 15 }}
+                    arrOfObj={[
+                      {
+                        name: "Meeting Schedule",
+                        _id: "schedule",
+                        value: "l",
+                      },
+                      {
+                        name: "Meeting Conducted",
+                        _id: "conducted",
+                        value: "o",
+                      },
+                    ]}
+                    keyValueShowInBox="name"
+                    keyValueGetOnSelect="_id"
+                    onChange={(status) => {
+                      void setFieldValue("status", status);
+                      if (!isFollowUp) return;
+                      setDateTimeError("");
+                      setTempDate((previous) => {
+                        const now = Date.now();
+                        if (previous.date && previous.time) {
+                          const selected = new Date(combineMeetingDate(previous.date, previous.time)).getTime();
+                          if (status === "conducted" ? selected <= now : selected >= now) return previous;
+                        }
+                        const next = new Date(now + (status === "conducted" ? -60_000 : 5 * 60_000));
+                        return { date: next, time: next };
+                      });
+                    }}
+                    initialValue={values?.status}
+                  />
+                )}
+                {errors.status && touched.status && (
                   <CustomText style={styles.errorText}>
-                    {errors.virtualMeetingLink}
+                    {errors.status}
+                  </CustomText>
+                )}
+                <CustomInput
+                  label="Product Pitch"
+                  placeholder="Product Pitch"
+                  containerStyle={{ marginBottom: 15 }}
+                  onChangeText={handleChange("productPitch")}
+                  onBlur={handleBlur("productPitch")}
+                  value={values?.productPitch}
+                />
+                {errors.productPitch && touched.productPitch && (
+                  <CustomText style={styles.errorText}>
+                    {errors.productPitch}
+                  </CustomText>
+                )}
+
+                <CustomInput
+                  label="Client Address"
+                  containerStyle={{ marginBottom: 15 }}
+                  onChangeText={handleChange("clientAddress")}
+                  onBlur={handleBlur("clientAddress")}
+                  value={values?.clientAddress}
+                />
+                {errors.clientAddress && touched.clientAddress && (
+                  <CustomText style={styles.errorText}>
+                    {errors.clientAddress}
+                  </CustomText>
+                )}
+                <CustomInput
+                  label="Client City"
+                  placeholder="Client City"
+                  containerStyle={{ marginBottom: 15 }}
+                  onChangeText={handleChange("clientCity")}
+                  value={values?.clientCity}
+                  onBlur={handleBlur("clientCity")}
+                />
+                {errors.clientCity && touched.clientCity && (
+                  <CustomText style={styles.errorText}>
+                    {errors.clientCity}
+                  </CustomText>
+                )}
+
+                <CustomInput
+                  label="Client Country"
+                  placeholder="Client Country"
+                  containerStyle={{ marginBottom: 15 }}
+                  onChangeText={handleChange("clientCountry")}
+                  onBlur={handleBlur("clientCountry")}
+                  value={values?.clientCountry}
+                />
+                {errors.clientCountry && touched.clientCountry && (
+                  <CustomText style={styles.errorText}>
+                    {errors.clientCountry}
+                  </CustomText>
+                )}
+                <View style={styles.meetingTypeContainer}>
+                  <CustomText style={styles.requiredLabel}>
+                    Meeting Type *
+                  </CustomText>
+                  <View style={styles.radioRow}>
+                    {["physical", "virtual"].map((meetingMode) => (
+                      <Pressable
+                        key={meetingMode}
+                        accessibilityRole="radio"
+                        accessibilityState={{
+                          selected: values.meetingMode === meetingMode,
+                        }}
+                        style={styles.radioOption}
+                        onPress={() => {
+                          setFieldValue("meetingMode", meetingMode);
+                          if (meetingMode === "physical") {
+                            setFieldValue("virtualMeetingLink", "");
+                          } else {
+                            setFieldValue("location", "");
+                            setFieldValue("coordinates", {
+                              lat: null,
+                              lng: null,
+                            });
+                          }
+                        }}
+                      >
+                        <View
+                          style={[
+                            styles.radioOuter,
+                            values.meetingMode === meetingMode &&
+                              styles.radioOuterSelected,
+                          ]}
+                        >
+                          {values.meetingMode === meetingMode && (
+                            <View style={styles.radioInner} />
+                          )}
+                        </View>
+                        <CustomText style={styles.radioLabel}>
+                          {meetingMode === "physical" ? "Physical" : "Virtual"}
+                        </CustomText>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+                {values.meetingMode === "physical" ? (
+                  <View>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <CustomText
+                        marginBottom={10}
+                        fontSize={16}
+                        fontWeight="500"
+                        style={{ color: color.mainTxtColor }}
+                      >
+                        Meeting Location *
+                      </CustomText>
+                      {values?.coordinates?.lng && (
+                        <Feather
+                          name="map-pin"
+                          size={20}
+                          color="#2D67C6"
+                          style={{ padding: 5 }}
+                          onPress={() => navigateToMapApp(values?.coordinates)}
+                          // onPress={toggleMapViewModal}
+                        />
+                      )}
+                    </View>
+                    <CustomGooglePlacesSearch
+                      handleBlur={() => handleBlur("location")}
+                      onPress={(data, details) => {
+                        setFieldValue("location", data.description);
+                        setFieldValue("coordinates", {
+                          lat: details?.geometry?.location?.lat,
+                          lng: details?.geometry?.location?.lng,
+                        });
+                      }}
+                      defaultValue={values?.location}
+                    />
+                    {errors.location && touched.location && (
+                      <CustomText style={styles.errorText}>
+                        {errors.location}
+                      </CustomText>
+                    )}
+                  </View>
+                ) : (
+                  <>
+                    <CustomInput
+                      label="Virtual Meeting Platform / Link *"
+                      placeholder="Meet, Teams, etc."
+                      containerStyle={{ marginBottom: 15 }}
+                      onChangeText={handleChange("virtualMeetingLink")}
+                      onBlur={handleBlur("virtualMeetingLink")}
+                      value={values?.virtualMeetingLink}
+                    />
+                    {errors.virtualMeetingLink &&
+                      touched.virtualMeetingLink && (
+                        <CustomText style={styles.errorText}>
+                          {errors.virtualMeetingLink}
+                        </CustomText>
+                      )}
+                  </>
+                )}
+
+                <CustomInput
+                  label="Remarks"
+                  placeholder="Remarks"
+                  containerStyle={{ marginBottom: 15 }}
+                  onChangeText={handleChange("remarks")}
+                  onBlur={handleBlur("remarks")}
+                  value={values?.remarks}
+                />
+                {errors.remarks && touched.remarks && (
+                  <CustomText style={styles.errorText}>
+                    {errors.remarks}
+                  </CustomText>
+                )}
+
+                <CustomText style={styles.requiredLabel}>
+                  Meeting Date & Time *
+                </CustomText>
+                {isUpdate ? (
+                  <IllusionBox
+                    title="Meeting Date & Time"
+                    value={moment(sourceMeeting?.scheduleDate).format(
+                      "DD MMM YYYY, hh:mm A",
+                    )}
+                    onPress={undefined}
+                  />
+                ) : (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      marginTop: 5,
+                    }}
+                  >
+                    <DatePickerExpo
+                      title={"Date *"}
+                      boxContainerStyle={{ marginBottom: 20, width: "47%" }}
+                      onSelect={(date) =>
+                        setTempDate((prev) => ({
+                          ...prev,
+                          date,
+                          time: !isFollowUp && isTodaySelected ? new Date() : prev.time,
+                        }))
+                      }
+                      initialValue={tempDate?.date}
+                      minimumDate={
+                        values.status === "conducted" ? undefined : new Date()
+                      }
+                      maximumDate={
+                        values.status === "conducted" ? new Date() : undefined
+                      }
+                    />
+
+                    <DatePickerExpo
+                      title={"Time *"}
+                      boxContainerStyle={{ marginBottom: 20, width: "47%" }}
+                      onSelect={(time) =>
+                        setTempDate((prev) => ({ ...prev, time }))
+                      }
+                      initialValue={tempDate?.time}
+                      mode="time"
+                      maximumDate={
+                        isFollowUp && values.status === "conducted" && isTodaySelected
+                          ? new Date()
+                          : undefined
+                      }
+                      minimumDate={
+                        values.status !== "conducted" && isTodaySelected
+                          ? new Date()
+                          : undefined
+                      }
+                    />
+                  </View>
+                )}
+                {dateTimeError ? (
+                  <CustomText style={styles.dateTimeError}>
+                    {dateTimeError}
+                  </CustomText>
+                ) : null}
+                {!!memberQuery.error && (
+                  <CustomText color="#B91C1C">
+                    {meetingMessage(
+                      memberQuery.error,
+                      "Unable to load supporting members",
+                    )}
+                  </CustomText>
+                )}
+                {!!memberQuery.error && (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => memberQuery.refetch()}
+                    style={{ paddingVertical: 12 }}
+                  >
+                    <CustomText color="#2E67BE">
+                      Retry loading members
+                    </CustomText>
+                  </Pressable>
+                )}
+                <DropdownRNE
+                  arrOfObj={memberOptions}
+                  isMultiSelect={true}
+                  keyValueShowInBox="name"
+                  keyValueGetOnSelect="_id"
+                  label="Supporting members (Optional)"
+                  placeholder={"Select members"}
+                  containerStyle={{ marginBottom: 15 }}
+                  onChange={(a) =>
+                    setFieldValue(
+                      "agents",
+                      meetingSupportingMembers(
+                        responsible,
+                        a as any[],
+                        memberQuery.data || [],
+                      ),
+                    )
+                  }
+                  initialValue={meetingSupportingMembers(
+                    responsible,
+                    values.agents,
+                    memberQuery.data || [],
+                  )}
+                  disabled={memberQuery.isPending || !!memberQuery.error}
+                  isSearch
+                  mode="modal"
+                  excludedItems={[meetingId(responsible)]}
+                />
+                {errors.agents && touched.agents && (
+                  <CustomText style={styles.errorText}>
+                    {errors.agents}
                   </CustomText>
                 )}
               </>
             )}
-
-            <CustomInput
-              label="Remarks"
-              placeholder="Remarks"
-              containerStyle={{ marginBottom: 15 }}
-              onChangeText={handleChange("remarks")}
-              onBlur={handleBlur("remarks")}
-              value={values?.remarks}
-            />
-            {errors.remarks && touched.remarks && (
-              <CustomText style={styles.errorText}>{errors.remarks}</CustomText>
-            )}
-
-            <CustomText style={styles.requiredLabel}>
-              Meeting Date & Time *
-            </CustomText>
-            {isUpdate ? <IllusionBox title="Meeting Date & Time" value={moment(sourceMeeting?.scheduleDate).format("DD MMM YYYY, hh:mm A")} onPress={undefined} /> : <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                marginTop: 5,
-              }}
-            >
-              <DatePickerExpo
-                title={"Date *"}
-                boxContainerStyle={{ marginBottom: 20, width: "47%" }}
-                onSelect={(date) =>
-                  setTempDate((prev) => ({
-                    ...prev,
-                    date,
-                    time: isTodaySelected ? new Date() : prev.time, // reset time if today
-                  }))
-                }
-                initialValue={tempDate?.date}
-                minimumDate={values.status === "conducted" ? undefined : new Date()}
-                maximumDate={values.status === "conducted" ? new Date() : undefined}
-              />
-
-              <DatePickerExpo
-                title={"Time *"}
-                boxContainerStyle={{ marginBottom: 20, width: "47%" }}
-                onSelect={(time) => setTempDate((prev) => ({ ...prev, time }))}
-                initialValue={tempDate?.time}
-                mode="time"
-                minimumDate={values.status !== "conducted" && isTodaySelected ? new Date() : undefined}
-              />
-            </View>}
-            {dateTimeError ? (
-              <CustomText style={styles.dateTimeError}>
-                {dateTimeError}
-              </CustomText>
-            ) : null}
-            <CustomText style={{ color: "#64748B", marginBottom: 12 }}>{responsible ? `Responsible: ${[responsible.name, responsible.lastName].filter(Boolean).join(" ") || meetingId(responsible)} (always included)` : "Select a lead to verify responsibility."}</CustomText>
-            {!!memberQuery.error && <CustomText color="#B91C1C">{meetingMessage(memberQuery.error, "Unable to load supporting members")}</CustomText>}
-            {!!memberQuery.error && <Pressable accessibilityRole="button" onPress={() => memberQuery.refetch()} style={{ paddingVertical: 12 }}><CustomText color="#2E67BE">Retry loading members</CustomText></Pressable>}
-            <DropdownRNE
-              arrOfObj={memberOptions}
-              isMultiSelect={true}
-              keyValueShowInBox="name"
-              keyValueGetOnSelect="_id"
-              label="Supporting members (Optional)"
-              placeholder={"Select members"}
-              containerStyle={{ marginBottom: 15 }}
-              onChange={(a) => setFieldValue("agents", meetingSupportingMembers(responsible, a as any[], memberQuery.data || []))}
-              initialValue={meetingSupportingMembers(responsible, values.agents, memberQuery.data || [])}
-              disabled={memberQuery.isPending || !!memberQuery.error}
-              isSearch
-              mode="modal"
-              excludedItems={[meetingId(responsible)]}
-            />
-            {errors.agents && touched.agents && (
-              <CustomText style={styles.errorText}>{errors.agents}</CustomText>
-            )}
             <CustomBtn
               title="Submit"
               disabled={submitDisabled}
-              onPress={() => { if (!isLoading && (isUpdate || eligibility.data?.allowed || requestRef.current)) handleSubmit(); else if (!isLoading) toast.error(eligibility.data?.reason || "Wait for lead eligibility to load."); }}
+              onPress={() => {
+                if (
+                  !isLoading &&
+                  (isUpdate || eligibility.data?.allowed || requestRef.current)
+                )
+                  handleSubmit();
+                else if (!isLoading)
+                  toast.error(
+                    eligibility.data?.reason ||
+                      "Wait for lead eligibility to load.",
+                  );
+              }}
               containerStyle={{ margin: 20 }}
               isLoading={isLoading}
             />
@@ -796,10 +1167,35 @@ const AddMeeting = () => {
 };
 
 const styles = StyleSheet.create({
-  eligibilityNotice: { padding: 12, marginBottom: 16, borderRadius: 10, borderWidth: 1, borderColor: "#FDE3B8", backgroundColor: "#FFF7EB", gap: 8 },
-  eligibilityNoticeRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  eligibilityNoticeText: { flex: 1, fontSize: 12, lineHeight: 18, color: "#92400E" },
-  existingMeetingButton: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 8, minHeight: 44 },
+  eligibilityNotice: {
+    padding: 12,
+    marginBottom: 16,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#FDE3B8",
+    backgroundColor: "#FFF7EB",
+    gap: 8,
+  },
+  eligibilityNoticeRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+  },
+  eligibilityNoticeText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
+    color: "#92400E",
+  },
+  existingMeetingButton: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    minHeight: 44,
+  },
   existingMeetingText: { fontSize: 12, fontWeight: "600", color: "#92400E" },
   addLeadLink: {
     alignSelf: "flex-start",

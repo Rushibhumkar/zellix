@@ -76,6 +76,7 @@ assert.match(key, /^[\w-]{8,100}$/);
 assert.equal(life.meetingMessage({ response: { data: { message: "Review required" } } }), "Review required");
 assert.equal(life.isMeetingConflict({ response: { status: 428 } }), true);
 assert.throws(() => life.combineMeetingDate(null, new Date()), /valid/);
+let selectedLeadDetail, requestedLead, formValues;
 let params, form, calls, toasts, eligible, nextError, navigation, eligibilityChecks, memberResult, eligibilityError, eligibilityFetching, focusCallback, cacheWrites, existingResult;
 const axios = {
   post: async (url, body) => { calls.push({ url, body }); if (nextError) { const e = nextError; nextError = null; throw e; } return { data: { meetingId: "meeting", message: "Saved" } }; },
@@ -88,7 +89,7 @@ const mockReact = { ...React, useState: initial => [typeof initial === "function
 const resolve = name => {
   if (name === "react") return mockReact;
   if (name === "react-native") return { View: "View", ScrollView: "ScrollView", Pressable: "Pressable", Text: "Text", TouchableOpacity: "Button", ActivityIndicator: "Spinner", Platform: { OS: "android" }, StyleSheet: { create: x => x } };
-  if (name === "formik") return { useFormik: config => { form = config; return { values: config.initialValues, errors: {}, touched: {}, setFieldValue: noop, handleSubmit: noop, handleChange: () => noop, handleBlur: noop }; } };
+  if (name === "formik") return { useFormik: config => { form = config; return { values: { ...config.initialValues, ...formValues }, errors: {}, touched: {}, setFieldValue: noop, handleSubmit: noop, handleChange: () => noop, handleBlur: noop }; } };
   if (name === "moment") return require("moment");
   if (name === "yup") return require("yup");
   if (name === "@react-navigation/native") return { useFocusEffect: fn => { focusCallback = fn; }, useRoute: () => ({ params }), useNavigation: () => ({ getState: () => ({ routeNames: ["MeetingDetails"] }), navigate: (...args) => navigation.push(args), goBack: () => navigation.push("back") }) };
@@ -99,20 +100,76 @@ const resolve = name => {
   if (name.includes("/utils/meetingLeadOptions")) return leadOptionsHelper;
   if (name.includes("/hooks/useMeetingLifecycle")) return { useExistingMeetingForLead: () => existingResult, useMeetingEligibility: () => ({ data: eligible, error: eligibilityError, isFetching: eligibilityFetching, refetch: async () => { eligibilityChecks++; return { data: eligible, error: eligibilityError }; } }), useMeetingMemberOptions: () => memberResult };
   if (name.includes("/services/rootApi/meetingApi")) return api;
-  if (name.includes("/hooks/useCRMgetQuerry")) return { useGetLeadInAddMeeting: () => ({ data: [] }), useGetLeadById: () => ({ data: {} }) };
+  if (name.includes("/hooks/useCRMgetQuerry")) return { useGetLeadInAddMeeting: () => ({ data: [] }), useGetLeadById: (id, summary) => { requestedLead = [id, summary]; return { data: selectedLeadDetail }; } };
   if (name.includes("/components/AppToast")) return { useAppToast: () => ({ success: text => toasts.push(text), error: text => toasts.push(text) }) };
   if (name.includes("/utils/toastModalByFunction")) return { popUpConfToast: { successMessage: text => toasts.push(text) } };
   if (name.includes("/utils/queryKeys")) return { queryKeyCRM: { getMeetingById: "getMeetingById", getMeeting: "getMeeting" } };
   if (name.includes("/utils/routes")) return { routeMeeting: { MeetingDetails: "MeetingDetails" } };
   return generic;
 };
-const Add = compile("screens/Meetings/AddMeeting.tsx", resolve).default;
+let dropdownWindowHeight = 800;
+const DropdownRNE = compile("myComponents/DropdownRNE/DropdownRNE.tsx", name => {
+  if (name === "react") return mockReact;
+  if (name === "react-redux") return { useSelector: () => ({ allUsers: [], team: [] }) };
+  if (name === "react-native-element-dropdown") return { Dropdown: "Dropdown", MultiSelect: "MultiSelect" };
+  if (name === "react-native") return {
+    ActivityIndicator: "Spinner", View: "View", StyleSheet: { create: value => value },
+    useWindowDimensions: () => ({ height: dropdownWindowHeight }),
+  };
+  return resolve(name);
+}).default;
+let responsibleOptions = {};
+const ResponsiblePersonSelect = compile("components/Meeting/ResponsiblePersonSelect.tsx", name => {
+  if (name === "react") return React;
+  if (name === "@tanstack/react-query") return { useQuery: () => responsibleOptions };
+  if (name.includes("/DropdownRNE")) return { __esModule: true, default: DropdownRNE };
+  return resolve(name);
+}).default;
+let picked;
+const responsibleProps = { userId: "actor", current: { _id: "owner", name: "Owner" }, onChange: id => { picked = id; } };
+const responsibleField = props => React.Children.toArray(ResponsiblePersonSelect(props).props.children)[0];
+const loadingLabel = props => React.Children.toArray(responsibleField(props).props.children)[1].props.children[0].props.accessibilityLabel;
+const nativeDropdown = props => React.Children.toArray(DropdownRNE(props).props.children)[1];
+responsibleOptions = { isPending: true };
+assert.equal(loadingLabel({ ...responsibleProps, current: undefined }), "Loading eligible users");
+assert.equal(responsibleField(responsibleProps).props.initialValue, "owner");
+assert.equal(responsibleField(responsibleProps).props.disabled, true);
+responsibleOptions = { data: [responsibleProps.current, { _id: "nisha", name: "Nisha" }] };
+assert.equal(loadingLabel({ ...responsibleProps, current: undefined, loadingCurrent: true }), "Loading responsible person");
+const picker = responsibleField(responsibleProps);
+assert.equal(picker.type, DropdownRNE);
+assert.equal(picker.props.initialValue, "owner");
+const native = nativeDropdown(picker.props);
+assert.equal(native.type, "Dropdown");
+assert.equal(native.props.search, true);
+assert.equal(native.props.searchPlaceholder, "Search users");
+assert.equal(native.props.mode, "modal");
+native.props.onChange({ _id: "nisha", name: "Nisha" });
+assert.equal(picked, "nisha");
+dropdownWindowHeight = 320;
+const shortScreen = nativeDropdown(picker.props);
+assert.equal(shortScreen.props.mode, "modal");
+assert.equal(shortScreen.props.search, true);
+const supportingMembers = nativeDropdown({ ...picker.props, isMultiSelect: true, initialValue: [] });
+assert.equal(supportingMembers.type, "MultiSelect");
+assert.equal(supportingMembers.props.containerStyle.maxHeight, 300);
+responsibleOptions = { isError: true, error: new Error("offline") };
+assert.equal(responsibleField(responsibleProps).props.disabled, true);
+assert.equal(responsibleField(responsibleProps).props.initialValue, "owner");
+const Add = compile("screens/Meetings/AddMeeting.tsx", name =>
+  name.includes("/ResponsiblePersonSelect") ? { __esModule: true, default: ResponsiblePersonSelect } : resolve(name),
+).default;
+function findResponsibleField(tree) {
+  if (tree?.type === ResponsiblePersonSelect) return tree;
+  return React.Children.toArray(tree?.props?.children).map(findResponsibleField).find(Boolean);
+}
 const Reschedule = compile("screens/Meetings/MeetingReschedule.tsx", resolve).default;
 for (const screen of ["screens/Meetings/AddMeeting.tsx", "screens/Meetings/MeetingReschedule.tsx"]) {
   assert.doesNotMatch(read(screen), /SelfMeetingToggle|Self meeting|What does Self meeting mean/);
   assert.match(read(screen), /Responsible:/);
 }
 function reset(route = {}) {
+  selectedLeadDetail = requestedLead = formValues = undefined;
   params = route; calls = []; toasts = []; navigation = []; nextError = null; eligibilityChecks = 0;
   eligible = { allowed: true, self: false, responsible: { _id: "owner" } };
   eligibilityError = null; eligibilityFetching = false; cacheWrites = []; focusCallback = null;
@@ -120,9 +177,24 @@ function reset(route = {}) {
   memberResult = { data: [{ _id: "owner", name: "Owner" }, { _id: "support", name: "Support" }] };
 }
 (async () => {
+  reset();
+  formValues = { lead: "selected-lead" };
+  eligible = { allowed: false };
+  selectedLeadDetail = { _id: "selected-lead", assign: { _id: "new-owner", name: "Nisha", lastName: "Shah" } };
+  assert.deepEqual(findResponsibleField(Add()).props.current, selectedLeadDetail.assign);
+  assert.deepEqual(requestedLead, ["selected-lead", true]);
+  formValues = { lead: "another-lead" };
+  assert.equal(findResponsibleField(Add()).props.current, undefined);
+  assert.deepEqual(requestedLead, ["another-lead", true]);
   reset({ meetingDraft: { lead: "lead", status: "schedule", self: true, agents: ["support"] } });
   Add(); await form.onSubmit(form.initialValues);
   assert.equal(calls[0].url, "/api/meeting"); assert.equal(calls[0].body.self, false); assert.deepEqual(calls[0].body.members, ["owner", "support"]); assert.ok(calls[0].body.requestId); assert.equal(eligibilityChecks, 1); assert.equal(toasts[0], "Saved");
+  for (const role of ["sup_admin", "sub_admin", "office_admin", "hr"]) assert.equal(life.canAssignMeetingResponsible(role), true);
+  for (const role of ["developer", "manager", "agent"]) assert.equal(life.canAssignMeetingResponsible(role), false);
+  reset({ meetingDraft: { lead: "lead", status: "schedule", agents: ["support"] } });
+  Add(); await form.onSubmit({ ...form.initialValues, responsibleUserId: "replacement" });
+  assert.equal(calls[0].body.responsibleUserId, "replacement");
+  assert.deepEqual(calls[0].body.members, ["replacement", "support"]);
   reset({ meetingDraft: { lead: "lead", status: "schedule", agents: [] } }); Add();
   nextError = { isAxiosError: true, message: "Network error" }; await form.onSubmit(form.initialValues);
   const originalKey = calls[0].body.requestId;

@@ -28,14 +28,18 @@ export function meetingVersion(meeting: any) {
   }
   return { expectedEntryId: meetingId(entry), expectedVersion: meeting.__v };
 }
+export const canAssignMeetingResponsible = (role: string) => ["sup_admin", "sub_admin", "office_admin", "hr"].includes(role);
+
 export function meetingActions(meeting: any, now = Date.now()) {
   const entry = latestMeetingEntry(meeting);
   const valid = meeting?.lifecycleVersion === 2 && !meeting?.migrationBlocked;
   const open = ["schedule", "reschedule"].includes(entry?.status);
   const manage = valid && entry?.capabilities?.manage === true;
-  return { manage, edit: manage && open, reschedule: manage && open, cancel: manage && open,
+  const canAssign = valid && entry?.capabilities?.assignResponsible === true;
+  const closed = valid && ["conducted", "cancelled"].includes(entry?.status);
+  return { manage, edit: (manage && open) || (canAssign && (open || closed)), reschedule: manage && open, cancel: manage && open,
     conduct: manage && open && new Date(entry?.scheduleDate).getTime() <= now,
-    closed: valid && ["conducted", "cancelled"].includes(entry?.status) };
+    closed };
 }
 // The same operation retains its key after a network failure. A changed form is a new operation.
 export function meetingRequestId(ref: { current: any }, payload: any) {
