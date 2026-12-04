@@ -605,15 +605,19 @@ const AllLeads = () => {
               marginRight: -10,
             }}
           >
-            {selectLeadType === "lead" && (
+            {canViewSelectedCollection && (
               <>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Reminders"
                   onPress={() => navigation.navigate("Reminders")}
                   style={styles.reminderIconBtn}
                 >
                   <Feather name="clock" size={18} color="#fff" />
                 </Pressable>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Call Listing"
                   onPress={() => navigation.navigate("CallListing")}
                   style={styles.reminderIconBtn}
                 >

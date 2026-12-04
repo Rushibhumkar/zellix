@@ -20,7 +20,7 @@ let a = {
   srManager: "654cd54188f83cd465c9e39d",
 };
 
-const collectionApi = (type: string = "lead") =>
+export const collectionApi = (type: string = "lead") =>
   type === "calling_data" ? "/api/calling-data" : "/api/lead";
 
 export const addLead = (data, toast) => {
@@ -42,7 +42,7 @@ export const addLead = (data, toast) => {
 
 export const createLeadFromCalling = (data) => {
   return axiosInstance
-    .post("/api/lead/create/v2", data)
+    .post(`${collectionApi(data?.type)}/create/v2`, data)
     .then((res) => res?.data)
     .catch((err) => {
       myConsole("createLeadFromCallingErr", err?.response?.data);

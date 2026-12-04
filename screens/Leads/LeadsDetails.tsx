@@ -45,6 +45,7 @@ import MainTitle from "../../myComponents/MainTitle/MainTitle";
 import RowItem from "../../myComponents/RowItem/RowItem";
 import { selectUser, setCallDetect } from "../../redux/userSlice";
 import {
+  collectionApi,
   leadStatusUpdate,
   useLatestMeetings,
 } from "../../services/rootApi/leadApi";
@@ -301,6 +302,7 @@ const LeadsDetails = () => {
     "notes",
     activeTab === 2,
     detail?.updatedAt,
+    selectLeadType,
   );
   const [focusedNote, setFocusedNote] = useState<any>(null);
   useEffect(() => {
@@ -2595,6 +2597,7 @@ const LeadsDetails = () => {
           <LeadFollowups
             key={`${user?._id}:${detail?._id || details?._id}`}
             leadId={detail?._id || details?._id}
+            type={selectLeadType}
             onOpenUser={
               user?.role === roleEnum.sup_admin ||
               user?.role === roleEnum.sub_admin
@@ -2607,7 +2610,7 @@ const LeadsDetails = () => {
             onOpen={async (target) => {
               if (target.type === "note") {
                 const response = await axiosInstance.get(
-                  `/api/lead/${detail?._id || details?._id}/history/notes`,
+                  `${collectionApi(selectLeadType)}/${detail?._id || details?._id}/history/notes`,
                   { params: { entryId: target.id } },
                 );
                 const note = response.data?.data?.find(

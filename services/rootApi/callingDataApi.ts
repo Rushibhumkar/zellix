@@ -2,6 +2,7 @@ import {
   addLead,
   addLeadsToFolder,
   createLeadFolder,
+  createLeadFromCalling,
   deleteLead,
   deleteLeadFolder,
   getLead,
@@ -28,6 +29,8 @@ export const getCallingDataById = (id: string, summary = false) =>
   getLeadDetailById(id, summary, "calling_data");
 export const createCallingData = (payload: any, toast?: any) =>
   addLead(forceCallingData(payload), toast);
+export const createCallingDataFromCall = (payload: Parameters<typeof createLeadFromCalling>[0]) =>
+  createLeadFromCalling({ ...payload, type: "calling_data" });
 export const updateCallingData = (payload: any, toast?: any) =>
   updateLead({ ...payload, data: forceCallingData(payload.data) }, toast);
 export const deleteCallingData = (ids: string[]) => deleteLead(ids, "calling_data");

@@ -55,7 +55,7 @@ import {
 import { queryKeyCRM } from "../../utils/queryKeys";
 import { myConsole } from "../../hooks/useConsole";
 import { normalizeAnswer } from "../../utils/commonFunctions";
-import { createLeadFromCalling } from "../../services/rootApi/leadApi";
+import { createCallingDataFromCall } from "../../services/rootApi/callingDataApi";
 import { useGetMyCallLogs } from "../../services/rootApi/callApi";
 import CallLogCard from "./component/CallLogCard";
 import NoDataFound from "../../myComponents/NoDataFound/NoDataFound";
@@ -1134,7 +1134,7 @@ const CallListing = () => {
           }),
         };
 
-        const leadPayload = {
+        const callingDataPayload = {
           clientName: values.clientName?.trim(),
           clientEmail: values.clientEmail?.trim() || "no_reply@skgestates.com",
           clientMobile: values.clientMobile?.replace(/[^0-9]/g, ""),
@@ -1152,28 +1152,20 @@ const CallListing = () => {
           }),
         };
 
-        myConsole("CREATE LEAD V2 PAYLOAD =>", leadPayload);
-
         try {
-          const leadRes = await createLeadFromCalling(leadPayload);
+          const record = await createCallingDataFromCall(callingDataPayload);
+          const callingDataId = record?.data?._id;
 
-          myConsole("CREATE LEAD V2 RESPONSE =>", leadRes);
-          // myConsole("LEAD RESPONSE SUCCESS =>", leadRes?.success);
-          // myConsole("LEAD RESPONSE MESSAGE =>", leadRes?.message);
-          // myConsole("LEAD RESPONSE DATA =>", leadRes?.data);
-
-          if (!leadRes?.success) {
-            toast.error(leadRes?.message || "Lead creation failed");
+          if (!record?.success) {
+            toast.error(record?.message || "Could not save Calling Data.");
             return;
           }
-          const generatedLeadId = leadRes?.data?._id;
-          toast.success(leadRes?.message || "Lead created successfully");
+          if (!callingDataId || record.data.type !== "calling_data") {
+            toast.error("Call could not be linked to a Calling Data record.");
+            return;
+          }
 
-          await hitCreateCallLog(
-            values.status,
-            values.comment,
-            generatedLeadId,
-          );
+          await hitCreateCallLog(values.status, values.comment, callingDataId);
 
           setShowLeadModal(false);
           formik.resetForm();
@@ -1193,12 +1185,12 @@ const CallListing = () => {
           // goBack();
           return;
         } catch (err: any) {
-          myConsole("CREATE LEAD ERROR =>", err?.response?.data || err);
+          myConsole("SAVE CALLING DATA ERROR =>", err?.response?.data || err);
 
           toast.error(
             err?.response?.data?.message ||
               err?.message ||
-              "Lead creation failed",
+              "Could not save Calling Data.",
           );
 
           return;
@@ -1546,6 +1538,7 @@ const CallListing = () => {
                 item: {
                   _id: item.leadId._id,
                 },
+                selectLeadType: item.crmRecordModel === "CallingData" ? "calling_data" : "lead",
                 from: "callLogs",
               });
             }}

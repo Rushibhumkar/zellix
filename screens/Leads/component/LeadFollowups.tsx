@@ -17,6 +17,7 @@ import { useSelector } from "react-redux";
 import { Feather } from "@expo/vector-icons";
 import { selectUser } from "../../../redux/userSlice";
 import { axiosInstance } from "../../../services/authApi/axiosInstance";
+import { collectionApi } from "../../../services/rootApi/leadApi";
 import CustomText from "../../../myComponents/CustomText/CustomText";
 import { meetingStatus, statusObj } from "../../../utils/data";
 
@@ -165,28 +166,31 @@ function formatFollowupDateTime(value: moment.MomentInput) {
 
 export default function LeadFollowups({
   leadId,
+  type,
   onOpen,
   onOpenUser,
 }: {
   leadId: string;
+  type?: string;
   onOpen: (
     target: NonNullable<ActivityEvent["target"]>,
   ) => Promise<void> | void;
   onOpenUser?: (userId: string) => void;
 }) {
   const { user } = useSelector(selectUser);
+  const activityUrl = `${collectionApi(type)}/${leadId}/followups`;
   const [activity, setActivity] = useState<ActivityEvent | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   useEffect(() => {
     setActivity(null);
     setOpening(null);
-  }, [leadId, user?._id]);
+  }, [leadId, type, user?._id]);
   const query = useInfiniteQuery({
-    queryKey: ["leadFollowups", user?._id, leadId],
+    queryKey: ["leadFollowups", user?._id, leadId, type],
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam, signal }) =>
       (
-        await axiosInstance.get<ActivityPage>(`/api/lead/${leadId}/followups`, {
+        await axiosInstance.get<ActivityPage>(activityUrl, {
           params: { cursor: pageParam || undefined },
           signal,
         })
@@ -237,7 +241,7 @@ export default function LeadFollowups({
     setOpening(event.id);
     try {
       const { data } = await axiosInstance.get<ActivityPage>(
-        `/api/lead/${leadId}/followups`,
+        activityUrl,
         { params: { eventId: event.id } },
       );
       const entry = data.data?.[0];

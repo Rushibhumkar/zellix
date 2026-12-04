@@ -1,15 +1,17 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { axiosInstance } from "../services/authApi/axiosInstance";
-export function useLeadHistory(leadId: string, userId: string, section: string, enabled: boolean, updatedAt?: string) {
+import { collectionApi } from "../services/rootApi/leadApi";
+
+export function useLeadHistory(leadId: string, userId: string, section: string, enabled: boolean, updatedAt?: string, type?: string) {
   const pageSize = section === "notes" ? 10 : 30;
   const query = useInfiniteQuery({
-    queryKey: ["leadHistory", leadId, userId, section, updatedAt, pageSize],
+    queryKey: ["leadHistory", leadId, userId, section, updatedAt, pageSize, type],
     initialPageParam: 1,
     enabled: Boolean(leadId && userId && enabled),
     queryFn: ({
       pageParam,
       signal
-    }) => axiosInstance.get(`/api/lead/${leadId}/history/${section}`, {
+    }) => axiosInstance.get(`${collectionApi(type)}/${leadId}/history/${section}`, {
       params: {
         page: pageParam,
         ...(section === "notes" ? { limit: pageSize } : {}),
