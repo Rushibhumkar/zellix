@@ -23,6 +23,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { queryKeyCRM } from "../../utils/queryKeys";
 import { useAppToast } from "../../components/AppToast";
 import { useAssigningUser } from "../../hooks/useCRMgetQuerry";
+import { UserRole } from "../../utils/roles";
+import LeadOwnershipSelect from "./component/LeadOwnershipSelect";
 
 const AddSingleLead = ({
   data,
@@ -35,6 +37,7 @@ const AddSingleLead = ({
   const dispatch = useDispatch();
   const { navigate, goBack } = useNavigation();
   const { user, team } = useSelector(selectUser);
+  const canChooseOwnership = !data?._id && Boolean(user?.role) && user.role !== UserRole.agent;
   const [isLoading, setLoading] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const [message, setMessage] = useState(false);
@@ -89,6 +92,7 @@ const AddSingleLead = ({
       ? addSingleLeadWithSrManagerSchema
       : addSingleLeadSchema,
     initialValues: {
+      ownership: "personal",
       name: data?.name ?? "",
       clientName: data?.clientName ?? "",
       clientMobile: data?.clientMobile ?? "",
@@ -111,11 +115,12 @@ const AddSingleLead = ({
       let isUpdate = !!data?._id;
       setLoading(true);
       try {
-        let { whatsapp, srManager, ...restData } = values;
+        const { whatsapp, srManager, ownership, ...restData } = values;
         const isCallingData = restData.type === "calling_data" || tabType === "calling_data";
         const normalizedWhatsapp = String(whatsapp || "").trim();
         const sendData = {
           ...restData,
+          ...(canChooseOwnership && { self: ownership === "personal" }),
           name: String(restData.name || "").trim(),
           clientMobile: String(restData.clientMobile || "").trim(),
           clientEmail: String(restData.clientEmail || "").trim(),
@@ -395,27 +400,34 @@ const AddSingleLead = ({
         </CustomText>
       )}
 
-      {user?.isAdmin && canChangeAssignee && (
-        <DropdownRNE
-          arrOfObj={assignUsersData?.data || []}
-          keyValueShowInBox="label"
-          keyValueGetOnSelect="_id"
-          label={"Assign To"}
-          containerStyle={{ marginBottom: 15 }}
-          placeholder="Select User"
-          onChange={(a) => setFieldValue("srManager", a)}
-          dropdownPosition="top"
-          initialValue={values?.srManager}
-          isLoading={isAssignUsersLoading}
-          isSearch
-        />
-      )}
-      {user?.isAdmin &&
-        canChangeAssignee &&
-        errors.srManager &&
-        touched.srManager && (
-          <CustomText style={styles.errorText}>{errors.srManager}</CustomText>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        {user?.isAdmin && canChangeAssignee && (
+          <View style={{ flexGrow: 1, flexBasis: 150 }}>
+            <DropdownRNE
+              arrOfObj={assignUsersData?.data || []}
+              keyValueShowInBox="label"
+              keyValueGetOnSelect="_id"
+              label="Assign To"
+              containerStyle={{ marginBottom: 15 }}
+              placeholder="Select User"
+              onChange={(a) => setFieldValue("srManager", a)}
+              dropdownPosition="top"
+              initialValue={values?.srManager}
+              isLoading={isAssignUsersLoading}
+              isSearch
+            />
+            {errors.srManager && touched.srManager && (
+              <CustomText style={styles.errorText}>{errors.srManager}</CustomText>
+            )}
+          </View>
         )}
+        {canChooseOwnership && (
+          <LeadOwnershipSelect
+            value={values.ownership}
+            onChange={(ownership: string) => setFieldValue("ownership", ownership)}
+          />
+        )}
+      </View>
 
       <CustomBtn
         title="Submit"

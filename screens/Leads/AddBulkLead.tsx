@@ -22,8 +22,9 @@ import { color } from "../../const/color";
 import { useAppToast } from "../../components/AppToast";
 import ModalWithBlur from "../../myComponentsHRM/ModalWithBlur/ModalWithBlur";
 
-const importFields: { _id: string; name: string; aliases?: string[] }[] = [
-  { _id: "clientName", name: "Client Name" },
+const importFields: { _id: string; name: string; aliases?: string[]; required?: boolean }[] = [
+  { _id: "clientName", name: "Client Name", required: true },
+  { _id: "leadType", name: "Lead Type", required: true },
   {
     _id: "clientMobile",
     name: "Mobile Number",
@@ -36,18 +37,44 @@ const importFields: { _id: string; name: string; aliases?: string[] }[] = [
   },
   { _id: "clientEmail", name: "Email Address" },
   { _id: "source", name: "Source" },
-  { _id: "name", name: "Project" },
+  { _id: "name", name: "Project Name", aliases: ["Project"] },
   { _id: "status", name: "Status" },
   { _id: "comments", name: "Comments" },
-  { _id: "type", name: "Type" },
 ];
 const normalizeHeader = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-const leadType = [
-  { value: "lead", label: "Lead" },
-  { value: "calling_data", label: "Calling Data" },
-];
+const parseLeadType = (value: unknown) => {
+  const name = String(value ?? "").trim().toLowerCase();
+  if (name === "personal") return true;
+  if (name === "marketing") return false;
+  return undefined;
+};
+
+type ImportIssue = { rowNumber: number | null; message: string };
+
+const getLeadTypeIssues = (rows: any[], header: string | undefined): ImportIssue[] => {
+  if (!header) {
+    return [{ rowNumber: null, message: 'Map the "Lead Type" column. Each row must contain Marketing or Personal.' }];
+  }
+  return rows.flatMap((row, index) => {
+    const value = String(row[header] ?? "").trim();
+    if (parseLeadType(value) !== undefined) return [];
+    const rowNumber = row.__rowNum__ != null ? row.__rowNum__ + 1 : index + 2;
+    const issue = value ? `Lead Type “${value.slice(0, 80)}” is invalid.` : "Lead Type is missing.";
+    return [{ rowNumber, message: `${issue} Enter Marketing or Personal.` }];
+  });
+};
+
+const groupImportIssues = (issues: ImportIssue[]) => {
+  const groups = new Map<number | null, string[]>();
+  for (const { rowNumber, message } of issues) {
+    const messages = groups.get(rowNumber) ?? [];
+    messages.push(message);
+    groups.set(rowNumber, messages);
+  }
+  return [...groups].sort(([a], [b]) => (a ?? 0) - (b ?? 0));
+};
 
 const getCellValue = (row: any, keys: string[]) => {
   for (const key of keys) {
@@ -91,7 +118,6 @@ const normalizeBulkLead = (row: any) => {
     "Whatsapp",
   ]);
   const whatsappDigits = whatsappNumber.replace(/\D/g, "");
-  const typeValue = getCellValue(row, ["type", "Type"]);
   const statusValue = getCellValue(row, ["status", "Status"]);
 
   return {
@@ -102,12 +128,6 @@ const normalizeBulkLead = (row: any) => {
     clientMobile,
     clientEmail,
     comments: getCellValue(row, ["comments", "Comments"]),
-    type:
-      leadType.find(
-        (item) =>
-          item.value === typeValue ||
-          item.label.toLowerCase() === typeValue.toLowerCase(),
-      )?.value || typeValue,
     status:
       status.find(
         (item) =>
@@ -171,7 +191,7 @@ const validateBulkLeadRows = (
         "WhatsApp Number needs at least 5 digits and no letters. Check the mapped column",
       );
     }
-    return errors.length ? [`Row ${rowNumber}: ${errors.join(". ")}`] : [];
+    return errors.map((message) => ({ rowNumber, message }));
   });
 };
 
@@ -181,7 +201,8 @@ const mapBulkLeadRows = (rows: any[], mapping: Record<string, string>) =>
     Object.entries(mapping).forEach(([field, header]) => {
       if (header) mapped[field] = row[header];
     });
-    return normalizeBulkLead(mapped);
+    const { leadType, ...fields } = mapped;
+    return { ...normalizeBulkLead(fields), self: parseLeadType(leadType) };
   });
 
 const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
@@ -210,9 +231,12 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
   const [fileVersion, setFileVersion] = useState(0);
   const [columnMap, setColumnMap] = useState<Record<string, string>>({});
   const [mappingOpen, setMappingOpen] = useState(false);
-  const [mappingErrors, setMappingErrors] = useState<string[]>([]);
+  const [mappingErrors, setMappingErrors] = useState<ImportIssue[]>([]);
   const [analysisComplete, setAnalysisComplete] = useState(false);
   const [isLoading, setLoading] = useState(false);
+  const leadTypeIssues = rawRows.length && !rangeError ? getLeadTypeIssues(selectedRows, columnMap.leadType) : [];
+  const displayedErrors = analysisComplete ? mappingErrors : leadTypeIssues;
+  const groupedErrors = groupImportIssues(displayedErrors);
 
   const toast = useAppToast();
 
@@ -234,7 +258,7 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
           setLoading(false);
           return;
         }
-        const rowErrors = validateBulkLeadRows(bulkLead, selectedRows, columnMap);
+        const rowErrors = [...leadTypeIssues, ...validateBulkLeadRows(bulkLead, selectedRows, columnMap)];
         if (rowErrors.length) {
           setMappingErrors(rowErrors);
           setAnalysisComplete(true);
@@ -245,7 +269,10 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
         setLoading(true);
         try {
           let sendData = {
-            data: bulkLead.map((item) => ({ ...item, type: tabType })),
+            data: bulkLead.map((item) => ({
+              ...item,
+              type: tabType,
+            })),
             srManager: value?.srManager,
             assign: value?.srManager,
           };
@@ -308,6 +335,7 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
 
   const analyseData = () => {
     const requiredMappings = rangeError ? [rangeError] : [];
+
     if (!columnMap.clientName)
       requiredMappings.push("Select a spreadsheet column for Client Name.");
     if (
@@ -319,13 +347,16 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
         "Select at least one contact field: Mobile Number, WhatsApp Number, or Email Address.",
       );
     }
-    if (requiredMappings.length) {
-      setMappingErrors(requiredMappings);
+    if (requiredMappings.length || !columnMap.leadType) {
+      setMappingErrors([
+        ...requiredMappings.map((message) => ({ rowNumber: null, message })),
+        ...leadTypeIssues,
+      ]);
       setAnalysisComplete(true);
       return;
     }
     const rows = mapBulkLeadRows(selectedRows, columnMap);
-    setMappingErrors(validateBulkLeadRows(rows, selectedRows, columnMap));
+    setMappingErrors([...leadTypeIssues, ...validateBulkLeadRows(rows, selectedRows, columnMap)]);
     setAnalysisComplete(true);
   };
 
@@ -442,7 +473,7 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
                   <CustomText style={{ color: "#334155", fontWeight: "600" }}>
                     {field.name}
                   </CustomText>
-                  {field._id === "clientName" && (
+                  {field.required && (
                     <CustomText style={{ color: "#DC2626", fontWeight: "700" }}>
                       {" "}
                       *
@@ -453,7 +484,7 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
                   <DropdownRNE
                     key={`${fileVersion}-${field._id}`}
                     arrOfObj={[
-                      { _id: "", name: "Select column (optional)" },
+                      { _id: "", name: field.required ? "Select required column" : "Select column (optional)" },
                       ...headers.map((header) => ({
                         _id: header,
                         name: header,
@@ -492,7 +523,7 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
               *
             </CustomText>
             <CustomText style={{ color: "#92400E", flex: 1, marginLeft: 6 }}>
-              Map Mobile, WhatsApp, or Email. Each row needs at least one.
+              Map Mobile, WhatsApp, or Email. Each row needs at least one. Set Lead Type to Marketing or Personal for every row.
             </CustomText>
           </View>
           <TouchableOpacity
@@ -511,8 +542,8 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
               Analyse data
             </CustomText>
           </TouchableOpacity>
-          {analysisComplete &&
-            (mappingErrors.length ? (
+          {(analysisComplete || displayedErrors.length > 0) &&
+            (displayedErrors.length ? (
               <View
                 style={{
                   backgroundColor: "#FFFBEB",
@@ -530,19 +561,23 @@ const AddBulkLead = ({ tabType = "lead" }: { tabType?: string }) => {
                     marginBottom: 6,
                   }}
                 >
-                  {mappingErrors.length} issue(s) found. Fix the mapping or
-                  spreadsheet, then analyse again.
+                  {analysisComplete ? "Analysis complete. Import blocked." : "Issues found in the spreadsheet."}
                 </CustomText>
-                <View>
-                  {mappingErrors.map((message, index) => (
-                    <CustomText
-                      key={index}
-                      style={{ color: "#92400E", marginBottom: 6 }}
-                    >
-                      {message}
+                {groupedErrors.map(([rowNumber, messages], index) => (
+                  <View
+                    key={rowNumber ?? "spreadsheet"}
+                    style={{ paddingVertical: 8, borderTopWidth: index ? 1 : 0, borderTopColor: "#FCD34D" }}
+                  >
+                    <CustomText style={{ color: "#92400E", fontWeight: "700", marginBottom: 4 }}>
+                      {rowNumber === null ? "Spreadsheet" : `Excel row ${rowNumber}`}
                     </CustomText>
-                  ))}
-                </View>
+                    {messages.map((message) => (
+                      <CustomText key={message} style={{ color: "#92400E", marginBottom: 4 }}>
+                        {message}
+                      </CustomText>
+                    ))}
+                  </View>
+                ))}
               </View>
             ) : (
               <View
