@@ -43,6 +43,10 @@ import {
 import { color } from "../../const/color";
 import moment from "moment";
 import { useGetProjectList } from "../Project/useQuery/useProject";
+import { useQuery } from "@tanstack/react-query";
+import { getHrLeadListingFilterOptions } from "../../services/rootApi/leadApi";
+import { useGetUserPermission } from "../../services/rootApi/permissionApi";
+import { checkPermission } from "../../utils/commonFunctions";
 
 //
 function filterObjectKeys(obj: any, keys: [string]) {
@@ -188,6 +192,18 @@ const AdvanceSearch = () => {
   const [isLoading, setIsLoading] = useState(false);
   const onlyBooking = category === "booking";
   const onlyLead = category === "lead";
+  const { data: permission = {} } = useGetUserPermission(user?._id);
+  const useHrScope = onlyLead && userRole === "hr" &&
+    checkPermission(permission, "Leads", "sidebar", userRole);
+  const { data: hrOptions, isError: hrOptionsError } = useQuery({
+    queryKey: ["hrLeadListingFilterOptions", user?._id],
+    queryFn: ({ signal }) => getHrLeadListingFilterOptions(signal),
+    enabled: useHrScope && isFocus,
+    gcTime: 0,
+  });
+  const hrFilters = useHrScope && !hrOptionsError ? hrOptions : undefined;
+  const hrMemberOptions = (role: string) =>
+    hrFilters?.members[role]?.map(({ value, label }) => ({ _id: value, name: label })) || [];
   const inBookingMeeting = category === "booking" || category === "meeting";
   const isAdmin = ["sup_admin", "sub_admin", "developer"].includes(user?.role);
   const isAdminSrManager =
@@ -424,7 +440,7 @@ const AdvanceSearch = () => {
               <DropdownRNE
                 key={`project-${resetKey}`}
                 label="Project"
-                arrOfObj={projectsData || []}
+                arrOfObj={useHrScope ? hrFilters?.projects || [] : projectsData || []}
                 keyValueShowInBox="projectName"
                 keyValueGetOnSelect="_id"
                 containerStyle={{ marginBottom: 15 }}
@@ -753,12 +769,13 @@ const AdvanceSearch = () => {
                 {!onlyBooking && (
                   <>
                     <>
-                      {isAdmin && (
+                      {(useHrScope || isAdmin) && (
                         <DropdownRNE
                           key={`lead-sr-manager-${resetKey}`}
                           label="Sr Manager"
                           containerStyle={{ marginBottom: 15 }}
-                          keyName="sr_manager"
+                          keyName={useHrScope ? undefined : "sr_manager"}
+                          arrOfObj={useHrScope ? hrMemberOptions("sr_manager") : undefined}
                           onChange={(v) => setFieldValue("srManager", v)}
                           isMultiSelect={!onlyLead}
                           // dropdownPosition='top'
@@ -770,12 +787,13 @@ const AdvanceSearch = () => {
                       )}
                     </>
                     <>
-                      {isAdminSrManager && (
+                      {(useHrScope || isAdminSrManager) && (
                         <DropdownRNE
                           key={`lead-team-manager-${resetKey}`}
                           label="Team Manager"
                           containerStyle={{ marginBottom: 15 }}
-                          keyName="manager"
+                          keyName={useHrScope ? undefined : "manager"}
+                          arrOfObj={useHrScope ? hrMemberOptions("manager") : undefined}
                           onChange={(v) => setFieldValue("manager", v)}
                           isMultiSelect={!onlyLead}
                           // dropdownPosition='top'
@@ -785,12 +803,13 @@ const AdvanceSearch = () => {
                           initialValue={values?.manager}
                         />
                       )}
-                      {isAdminSrManagerManager && (
+                      {(useHrScope || isAdminSrManagerManager) && (
                         <DropdownRNE
                           key={`lead-assistant-manager-${resetKey}`}
                           label="Assistant Manager"
                           containerStyle={{ marginBottom: 15 }}
-                          keyName="assistant_manager"
+                          keyName={useHrScope ? undefined : "assistant_manager"}
+                          arrOfObj={useHrScope ? hrMemberOptions("assistant_manager") : undefined}
                           onChange={(v) => setFieldValue("assistantManager", v)}
                           isMultiSelect={!onlyLead}
                           // dropdownPosition='top'
@@ -802,12 +821,13 @@ const AdvanceSearch = () => {
                       )}
                     </>
                     <>
-                      {isAdminSrMngMngAssistantMng && (
+                      {(useHrScope || isAdminSrMngMngAssistantMng) && (
                         <DropdownRNE
                           key={`lead-team-lead-${resetKey}`}
                           label="Team Lead"
                           containerStyle={{ marginBottom: 15 }}
-                          keyName="team_lead"
+                          keyName={useHrScope ? undefined : "team_lead"}
+                          arrOfObj={useHrScope ? hrMemberOptions("team_lead") : undefined}
                           onChange={(v) => setFieldValue("teamLead", v)}
                           isMultiSelect={!onlyLead}
                           isAdvanceSearch
@@ -822,7 +842,8 @@ const AdvanceSearch = () => {
                         key={`lead-agent-${resetKey}`}
                         label="Agents"
                         containerStyle={{ marginBottom: 15 }}
-                        keyName="agent"
+                        keyName={useHrScope ? undefined : "agent"}
+                        arrOfObj={useHrScope ? hrMemberOptions("agent") : undefined}
                         isMultiSelect={!onlyLead}
                         // dropdownPosition='top'
                         onChange={(v) => setFieldValue("agent", v)}
@@ -840,7 +861,7 @@ const AdvanceSearch = () => {
               <DropdownRNE
                 key={`team-${resetKey}`}
                 label="Team"
-                arrOfObj={teamOptions}
+                arrOfObj={useHrScope ? hrFilters?.teams || [] : teamOptions}
                 initialValue={values?.teamId}
                 onChange={(v) => setFieldValue("teamId", v)}
                 isSearch

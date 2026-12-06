@@ -156,6 +156,7 @@ export const useGetLead = ({
 export const useGetLeadInAddMeeting = ({
   search,
   individual = false,
+  pickerDefault = false,
 }) => {
   // return useQuery({
   //     queryKey: ['getLead'],
@@ -164,13 +165,14 @@ export const useGetLeadInAddMeeting = ({
   //     // enabled: !!type
   // })
   let res = useInfiniteQuery({
-    queryKey: ["getLeadInAddMeeting", search, individual],
+    queryKey: ["getLeadInAddMeeting", search, individual, pickerDefault],
     queryFn: ({ pageParam = 1, signal }) =>
       searchLeadOptions({
         search,
         pageParam,
         limit: 20,
         individual,
+        pickerDefault,
         signal,
       }),
     getNextPageParam: (lastPage, allPages) => {

@@ -57,14 +57,14 @@ const teamUsers = (teams = [], users = []) => {
 //
 
 interface TDropdownRNE {
-  arrOfObj: [];
+  arrOfObj?: any[];
   keyValueShowInBox?: string;
   keyValueGetOnSelect?: string;
   placeholder?: string;
   error?: string;
   containerStyle: StyleProp<ViewStyle>;
   dropdownStyle: StyleProp<ViewStyle>;
-  keyName:
+  keyName?:
     | "agent"
     | "sr_manager"
     | "manager"

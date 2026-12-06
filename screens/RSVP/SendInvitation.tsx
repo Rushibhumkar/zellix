@@ -23,7 +23,9 @@ import { myConsole } from "../../hooks/useConsole";
 import { sendInvitationRsvp } from "./rsvpApi";
 import { useAppToast } from "../../components/AppToast";
 import { useNavigation } from "@react-navigation/native";
-import { useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useSelector } from "react-redux";
+import { selectUser } from "../../redux/userSlice";
 
 interface IEventItem {
   _id: string;
@@ -82,8 +84,28 @@ const SendInvitation = () => {
 
   const [mode, setMode] = useState<"auto" | "manual">("manual");
 
-  const [leads, setLeads] = useState<ILeadItem[]>([]);
-  const [leadsLoading, setLeadsLoading] = useState(false);
+  const { user } = useSelector(selectUser);
+  const isHr = user?.role === "hr";
+  const [leadSearchInput, setLeadSearchInput] = useState("");
+  const [leadSearch, setLeadSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setLeadSearch(leadSearchInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [leadSearchInput]);
+
+  const leadPicker = useInfiniteQuery({
+    queryKey: ["rsvpLeadPicker", user?._id, leadSearch],
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) =>
+      axiosInstance.get<{ data: ILeadItem[]; pagination?: { currentPage: number; hasNext: boolean } }>("/api/lead/myLeads", {
+        params: { search: leadSearch, page: pageParam, listingPicker: isHr },
+        signal,
+      }).then(({ data }) => data),
+    getNextPageParam: (page) =>
+      isHr && page.pagination?.hasNext ? page.pagination.currentPage + 1 : undefined,
+    enabled: mode === "auto",
+  });
+  const leads = leadPicker.data?.pages.flatMap((page) => page.data) || [];
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -103,31 +125,11 @@ const SendInvitation = () => {
     }
   }, []);
 
-  // -----------------------------
-  // FETCH LEADS (AUTO MODE)
-  // -----------------------------
-  const fetchLeads = useCallback(async (search = "") => {
-    try {
-      setLeadsLoading(true);
-      const res = await axiosInstance.get("/api/lead/myLeads", {
-        params: { search },
-      });
-      setLeads(res?.data?.data ?? []);
-    } catch (e) {
-      console.log("fetchLeadsErr", e);
-      setLeads([]);
-    } finally {
-      setLeadsLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     fetchEvents();
   }, [fetchEvents]);
 
-  useEffect(() => {
-    if (mode === "auto") fetchLeads();
-  }, [mode, fetchLeads]);
+
 
   // -----------------------------
   // INITIAL VALUES
@@ -282,7 +284,14 @@ const SendInvitation = () => {
                         }}
                         initialValue={values.leadId}
                         isSearch
-                        isLoading={leadsLoading}
+                        isLoading={leadPicker.isLoading}
+                        serverSearch={isHr}
+                        onChangeText={isHr ? setLeadSearchInput : undefined}
+                        onEndReached={() => {
+                          if (leadPicker.hasNextPage && !leadPicker.isFetching)
+                            leadPicker.fetchNextPage();
+                        }}
+                        onEndReachedThreshold={0.5}
                       />
 
                       {errors.leadId && touched.leadId && (

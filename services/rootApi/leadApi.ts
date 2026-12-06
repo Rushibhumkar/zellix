@@ -114,17 +114,29 @@ export const getLeadDetailById = (id: string, summary = false, type = "lead") =>
     .then((res) => res?.data);
 };
 
+type HrLeadListingFilterOptions = {
+  members: Record<string, { value: string; label: string }[]>;
+  teams: { _id: string; name: string }[];
+  projects: { _id: string; projectName: string }[];
+};
+
+export const getHrLeadListingFilterOptions = (signal?: AbortSignal) =>
+  axiosInstance.get<HrLeadListingFilterOptions>("/api/lead/listing-filter-options", { signal })
+    .then(({ data }) => data);
+
 export const searchLeadOptions = async ({
   search = "",
   pageParam = 1,
   limit = 20,
   individual,
+  pickerDefault,
   signal,
 }: {
   search?: string;
   pageParam?: number;
   limit?: number;
   individual?: boolean;
+  pickerDefault?: boolean;
   signal?: AbortSignal;
 }) => {
   const response = await axiosInstance.get("/api/lead/search-options", {
@@ -133,6 +145,7 @@ export const searchLeadOptions = async ({
       page: pageParam,
       limit,
       ...(individual && { individual: true }),
+      ...(pickerDefault && { pickerDefault: true }),
     },
     signal,
   });

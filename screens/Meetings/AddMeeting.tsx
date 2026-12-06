@@ -113,6 +113,7 @@ const AddMeeting = () => {
   } = useGetLeadInAddMeeting({
     search: debouncedSearch,
     individual: searchOnlyAssignedLeads,
+    pickerDefault: user?.role === "hr",
   });
 
   const { data: leadDetail, isLoading: loadingLead } = useGetLeadById(
