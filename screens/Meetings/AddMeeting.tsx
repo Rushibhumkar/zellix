@@ -222,7 +222,7 @@ const AddMeeting = () => {
         let sendData = {
           ...values,
           self,
-          members: meetingMembers(responsible, meetingSupportingMembers(responsible, values.agents, memberQuery.data)),
+          members: meetingMembers(responsible, meetingSupportingMembers(responsible, values.agents, memberQuery.data, retainedSupportingMembers)),
           scheduleDate: tempDa,
         };
         const context = isUpdate || isFollowUp ? meetingVersion(data) : {};
@@ -318,6 +318,7 @@ const AddMeeting = () => {
   const existingMeeting = useExistingMeetingForLead(values.lead, user?._id, eligibility.data, !isUpdate);
   const existingMeetingId = meetingId(eligibility.data?.meetingId || existingMeeting.data);
   const memberQuery = useMeetingMemberOptions(user?._id);
+  const retainedSupportingMembers = isUpdate && user?.role === "sup_admin" ? sourceMeeting?.members || [] : [];
   useFocusEffect(useCallback(() => {
     if (!isUpdate && values.lead) void eligibility.refetch({ cancelRefetch: false });
   }, [isUpdate, values.lead, eligibility.refetch]));
@@ -766,8 +767,8 @@ const AddMeeting = () => {
               label="Supporting members (Optional)"
               placeholder={"Select members"}
               containerStyle={{ marginBottom: 15 }}
-              onChange={(a) => setFieldValue("agents", meetingSupportingMembers(responsible, a as any[], memberQuery.data || []))}
-              initialValue={meetingSupportingMembers(responsible, values.agents, memberQuery.data || [])}
+              onChange={(a) => setFieldValue("agents", meetingSupportingMembers(responsible, a as any[], memberQuery.data || [], retainedSupportingMembers))}
+              initialValue={meetingSupportingMembers(responsible, values.agents, memberQuery.data || [], retainedSupportingMembers)}
               disabled={memberQuery.isPending || !!memberQuery.error}
               isSearch
               mode="modal"

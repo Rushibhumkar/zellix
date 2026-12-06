@@ -174,7 +174,7 @@ export default function Agents() {
             }}>Recipient {index + 1}</Text>
                 <Dropdown style={fieldStyle} data={(options.data || []).map((employee: any) => ({
               ...employee,
-              label: [employee.name, employee.lastName].filter(Boolean).join(" ") + " · " + employee.role
+              label: (employee.optionLabel || [employee.name, employee.lastName].filter(Boolean).join(" ")) + " · " + employee.role
             }))} labelField="label" valueField="_id" value={row._id} disable={busy} placeholder="Select recipient" search searchPlaceholder="Search employees" mode="modal" onChange={employee => chooseEmployee(index, employee)} />
                 {admin && <Dropdown style={fieldStyle} data={[{
               label: "Percentage",

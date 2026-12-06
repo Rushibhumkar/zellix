@@ -73,7 +73,7 @@ const AddTeam = () => {
       ?.filter((user) =>
         user.role === "agent" ? { _id: user._id, name: user.name } : null,
       )
-      .map((user) => ({ _id: user._id, name: user.name }));
+      .map((user) => ({ _id: user._id, name: user.name, optionLabel: user.optionLabel }));
     return allAgents;
   };
 

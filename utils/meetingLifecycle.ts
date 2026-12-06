@@ -45,8 +45,12 @@ export function meetingRequestId(ref: { current: any }, payload: any) {
 }
 // Match Web: only current server-eligible users count as supporting members.
 // The responsible person is added separately to the API participant list.
-export function meetingSupportingMembers(responsible: any, selected: any[] = [], options: any[] = []) {
-  const allowed = new Set(options.map(meetingId).filter(Boolean));
+export function meetingSupportingMembers(responsible: any, selected: any[] = [], options: any[] = [], retained: any[] = []) {
+  const retainedIds = new Set(retained.map(meetingId));
+  const allowed = new Set(options
+    .filter((option) => !option?.disabledReason || retainedIds.has(meetingId(option)))
+    .map(meetingId)
+    .filter(Boolean));
   const responsibleId = meetingId(responsible);
   return [...new Set(selected.map(meetingId))].filter(id => id && id !== responsibleId && allowed.has(id));
 }

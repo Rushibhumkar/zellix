@@ -73,7 +73,7 @@ export default function AttendanceEmployeeSelect({
         <View style={{ flex: 1 }}>
           <Text style={styles.label}>Employee</Text>
           <Text numberOfLines={1} style={styles.name}>
-            {attendanceUserName(employee)}
+            {employee?.optionLabel || attendanceUserName(employee)}
           </Text>
         </View>
         <Feather name="chevron-down" size={20} color="#002E6B" />
@@ -118,7 +118,7 @@ export default function AttendanceEmployeeSelect({
                 }}
               >
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={styles.name}>{attendanceUserName(item)}</Text>
+                  <Text style={styles.name}>{item.optionLabel || attendanceUserName(item)}</Text>
                   {!!item.email && <Text style={styles.label}>{item.email}</Text>}
                 </View>
                 {item._id === employee._id && <Feather name="check" size={20} color="#002E6B" />}

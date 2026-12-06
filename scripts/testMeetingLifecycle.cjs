@@ -69,6 +69,9 @@ assert.equal(life.meetingActions({ ...group, meetings: [{ ...entry, status: "sup
 assert.deepEqual(life.meetingMembers({ _id: "owner" }, ["owner", "support", "support"]), ["owner", "support"]);
 assert.deepEqual(life.meetingSupportingMembers({ _id: "owner" }, ["owner", "support", { _id: "actor" }, "hidden", "removed", "support"], [{ _id: "owner" }, { _id: "support" }, { _id: "actor" }]), ["support", "actor"]);
 assert.deepEqual(life.meetingSupportingMembers("owner", ["support"], []), []);
+const unavailableMember = { _id: "inactive", disabledReason: "Meeting participants must be active employees" };
+assert.deepEqual(life.meetingSupportingMembers("owner", ["inactive"], [unavailableMember]), []);
+assert.deepEqual(life.meetingSupportingMembers("owner", ["inactive"], [unavailableMember], ["inactive"]), ["inactive"]);
 const request = { current: null }; const key = life.meetingRequestId(request, { lead: "one" });
 assert.equal(life.meetingRequestId(request, { lead: "one" }), key);
 assert.notEqual(life.meetingRequestId(request, { lead: "two" }), key);

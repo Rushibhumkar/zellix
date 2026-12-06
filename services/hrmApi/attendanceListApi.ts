@@ -18,7 +18,7 @@ export const approveAttendance = async (id: string) => {
 };
 
 export type AttendanceEmployee = {
-  _id: string; name?: string; lastName?: string; email?: string; role?: string;
+  _id: string; name?: string; lastName?: string; email?: string; role?: string; optionLabel?: string;
 };
 
 export const getAttendanceEmployees = async ({ search = "", pageParam = 1, signal }: {

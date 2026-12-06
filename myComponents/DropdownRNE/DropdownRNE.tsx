@@ -131,7 +131,8 @@ const DropdownRNE = ({
   serverSearch = false,
 }: TDropdownRNE) => {
   //
-  const { allUsers, team } = useSelector(selectUser);
+  const { allUsers, team, user } = useSelector(selectUser);
+  const isSuperAdmin = user?.role === "sup_admin";
   const [value, setValue] = useState(initialValue ?? null);
   const [selected, setSelected] = useState(initialValue ?? []);
   const [data, setData] = useState([]);
@@ -143,7 +144,8 @@ const DropdownRNE = ({
   useEffect(() => {
     if (!!keyName) {
       if (isAdvanceSearch) {
-        const filterData = teamUsers(team, allUsers)
+        const users = isSuperAdmin ? allUsers : teamUsers(team, allUsers);
+        const filterData = users
           ?.filter((el) => el?.role?.toLowerCase() === keyName?.toLowerCase())
           .sort((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));
         setData(filterData);
@@ -158,24 +160,27 @@ const DropdownRNE = ({
         }
       }
     }
-  }, [allUsers, team, keyName]);
+  }, [allUsers, team, keyName, isSuperAdmin]);
 
   //
   const [open, setOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
 
   const renderItem = (item) => {
-    const isDisabled = disabledItems.includes(item?.[keyValueGetOnSelect]);
+    const isDisabled = Boolean(item.disabledReason) || disabledItems.includes(item?.[keyValueGetOnSelect]);
     return (
-      <View style={styles.item}>
+      <View style={styles.item} accessibilityState={{ disabled: isDisabled }}>
         <CustomText
           style={[
             styles.textItem,
             { color: isDisabled ? "#aaa" : color.mainTxtColor },
           ]}
         >
-          {item?.[keyValueShowInBox]}
+          {item.searchLabel}
         </CustomText>
+        {!!item.disabledReason && <CustomText style={{ fontSize: 11, color: "#64748B" }}>
+          {item.disabledReason}
+        </CustomText>}
       </View>
     );
   };
@@ -186,7 +191,11 @@ const DropdownRNE = ({
     (item) =>
       typeof item?.[keyValueShowInBox] === "string" &&
       !excludedItems.includes(item?.[keyValueGetOnSelect]),
-  );
+  ).map((item) => ({
+    ...item,
+    displayLabel: item.optionLabel || item[isMultiSelect ? "name" : keyValueShowInBox],
+    searchLabel: item.optionLabel || item[keyValueShowInBox],
+  }));
 
   return (
     <View style={[containerStyle]}>
@@ -211,14 +220,14 @@ const DropdownRNE = ({
           data={
             !serverSearch && searchText.trim()
               ? validData?.filter((item) =>
-                  item[keyValueShowInBox]
+                  item.searchLabel
                     .toLowerCase()
                     .includes(searchText.toLowerCase()),
                 )
               : validData
           }
           maxHeight={maxHeight}
-          labelField={keyValueShowInBox} //jis key ko show krna h
+          labelField="displayLabel"
           valueField={keyValueGetOnSelect} //jis key ko set krna h
           placeholder={
             placeholder ? placeholder : label ? label : "placeholder"
@@ -229,11 +238,14 @@ const DropdownRNE = ({
             const isDisabled = disabledItems.includes(
               item?.[keyValueGetOnSelect],
             );
-            if (isDisabled) return; // 🚫 block
+            if (isDisabled || item.disabledReason) return;
 
             setValue(item?.[keyValueGetOnSelect]);
             onChange && onChange(item?.[keyValueGetOnSelect]);
-            onSelect && onSelect(item);
+            if (onSelect) {
+              const { displayLabel, searchLabel, ...originalOption } = item;
+              onSelect(originalOption);
+            }
           }}
           // renderLeftIcon={() => (
           //     <UpDownIcon transform={[{ rotate: '180deg' }]} style={{ marginRight: 10 }} />
@@ -309,13 +321,13 @@ const DropdownRNE = ({
           data={
             !serverSearch && searchText.trim()
               ? validData?.filter((item) =>
-                  item[keyValueShowInBox]
+                  item.searchLabel
                     .toLowerCase()
                     .includes(searchText.toLowerCase()),
                 )
               : validData
           }
-          labelField={"name"} //jis key ko show krna h
+          labelField="displayLabel"
           valueField={keyValueGetOnSelect} //jis key ko set krna h
           placeholder={
             placeholder ? placeholder : label ? label : "placeholder"
@@ -323,8 +335,13 @@ const DropdownRNE = ({
           searchPlaceholder="Search..."
           value={selected}
           onChange={(item) => {
-            setSelected(item);
-            onChange && onChange(item);
+            const unavailable = new Set(validData
+              .filter((option) => option.disabledReason)
+              .map((option) => String(option[keyValueGetOnSelect])));
+            const retained = new Set(Array.isArray(selected) ? selected.map(String) : []);
+            const next = item.filter((id) => !unavailable.has(String(id)) || retained.has(String(id)));
+            setSelected(next);
+            onChange?.(next);
           }}
           renderRightIcon={() => (
             <UpDownIcon

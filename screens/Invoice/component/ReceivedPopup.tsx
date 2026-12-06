@@ -75,7 +75,8 @@ const CustomModalInvoice = ({ invoiceId, isVisible, onClose, title }) => {
   const namesList =
     individualIncentive?.data?.map((item) => ({
       _id: item._id, // ID for selection
-      name: item.name, // Name to display
+      name: item.name,
+      optionLabel: item.optionLabel,
     })) || [];
 
   usePersonNameList;

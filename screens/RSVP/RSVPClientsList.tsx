@@ -121,7 +121,7 @@ const RSVPClientsList = ({ route }: any) => {
     { _id: "", name: "All agents" },
     ...agents.map((agent: any) => ({
       ...agent,
-      name: [agent.name, agent.lastName].filter(Boolean).join(" ") || "-",
+      name: agent.optionLabel || [agent.name, agent.lastName].filter(Boolean).join(" ") || "-",
     })),
   ];
   const {
