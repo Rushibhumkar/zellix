@@ -472,6 +472,7 @@ const LeadsDetails = () => {
 
         let res = await leadStatusUpdate({
           id: detail?._id,
+          type: selectLeadType ?? detail?.type,
           data: sendData,
         });
 
@@ -1274,6 +1275,7 @@ const LeadsDetails = () => {
         writeStatus: (interactionId) =>
           leadStatusUpdate({
             id: leadId,
+            type: selectLeadType ?? detail?.type,
             data: payload,
             timing: {
               interactionId,

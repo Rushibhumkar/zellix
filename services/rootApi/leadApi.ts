@@ -83,10 +83,15 @@ export const deleteLead = (data: string[], type: string = "lead") => {
   );
 };
 
-export const leadStatusUpdate = ({ id, data, timing }: { id: string; data: any; timing?: LeadRequestTiming }) => {
+export const leadStatusUpdate = ({ id, data, timing, type }: {
+  id: string;
+  data: any;
+  timing?: LeadRequestTiming;
+  type?: string;
+}) => {
   return (
     axiosInstance
-      .post(`/api/lead/statusUpdateById/${id}`, data, { leadSaveTiming: timing })
+      .post(`${collectionApi(type)}/statusUpdateById/${id}`, data, { leadSaveTiming: timing })
       // .then((res) => res)
       .then((res) => {
         // popUpConfToast.successMessage(res?.data)
