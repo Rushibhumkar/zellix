@@ -59,7 +59,7 @@ export default function App() {
 
     registerForPushNotificationsAsync()
       .then(async (token) => {
-        // console.log("registerForPushNotificationsAsync returned token:", token);
+        if (__DEV__ && token) console.info("[Push] Device registration available");
         if (!token) console.log("No token received");
         await storeData("deviceId", token);
         setExpoPushToken(token);
@@ -80,7 +80,9 @@ export default function App() {
 
         const notData = response?.notification?.request?.content?.data;
         if (queueLeadClaimReminder(notData)) {
-          void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+          void Notifications.clearLastNotificationResponseAsync().catch(
+            () => {},
+          );
           return;
         }
         if (queueMeetingNotification(notData)) {
@@ -109,7 +111,9 @@ export default function App() {
       if (response) {
         const notData = response?.notification?.request?.content?.data;
         if (queueLeadClaimReminder(notData)) {
-          void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+          void Notifications.clearLastNotificationResponseAsync().catch(
+            () => {},
+          );
           return;
         }
         if (queueMeetingNotification(notData)) {
