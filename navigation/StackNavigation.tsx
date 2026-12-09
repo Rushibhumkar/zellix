@@ -129,6 +129,18 @@ const BottomTabs = () => {
   const reduxStore = useStore();
 
   useEffect(() => {
+    if (!__DEV__ || !user?._id) return;
+    let cancelled = false;
+    getData("token").then((token) => {
+      if (!cancelled && token && token !== "null" && token !== "undefined" &&
+          selectUser(reduxStore.getState())?.user?._id === user._id) {
+        console.info("[Session] Stored session available");
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?._id, reduxStore]);
+
+  useEffect(() => {
     if (user?._id) return;
     let cancelled = false;
 

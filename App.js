@@ -58,7 +58,7 @@ export default function App() {
 
     registerForPushNotificationsAsync()
       .then(async (token) => {
-        console.log("registerForPushNotificationsAsync returned token:", token);
+        if (__DEV__ && token) console.info("[Push] Device registration available");
         if (!token) console.log("No token received");
         await storeData("deviceId", token);
         setExpoPushToken(token);
