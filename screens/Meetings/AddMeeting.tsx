@@ -14,6 +14,7 @@ import { openExistingMeeting } from "../../utils/meetingNavigation";
 import { meetingLeadOptions } from "../../utils/meetingLeadOptions";
 import {
   canAssignMeetingResponsible,
+  canScheduleAfterOverdue,
   combineMeetingDate,
   isMeetingConflict,
   latestMeetingEntry,
@@ -235,6 +236,13 @@ const AddMeeting = () => {
         (sourceMeeting?.coordinates || { lat: null, lng: null }),
     },
     onSubmit: async (value) => {
+      const changingResponsible = isUpdate && Boolean(value.responsibleUserId) &&
+        meetingId(value.responsibleUserId) !== meetingId(sourceMeeting?.responsibleUserId || data?.responsibleUserId);
+      const overdueOverride = canScheduleAfterOverdue(user?.role, sourceMeeting);
+      if (changingResponsible && ["schedule", "reschedule"].includes(sourceMeeting?.status) && !overdueOverride) {
+        toast.error("This lead already has a scheduled meeting. Complete or cancel it first.");
+        return;
+      }
       if (assignmentOnly && !value.responsibleUserId) return;
       if (!assignmentOnly && (!tempDate?.date || !tempDate?.time)) {
         setDateTimeError("Meeting date and time is required");
@@ -286,9 +294,14 @@ const AddMeeting = () => {
             ? sourceMeeting?.responsibleUserId || data?.responsibleUserId
             : eligible?.data?.responsible);
         const responsibility = responsibleUserId ? { responsibleUserId } : {};
-        const tempDa = isUpdate
+        const tempDa = isUpdate && !changingResponsible
           ? sourceMeeting.scheduleDate
           : combineMeetingDate(tempDate.date, tempDate.time);
+        if (changingResponsible && (!Number.isFinite(new Date(tempDa).getTime()) ||
+          (overdueOverride && value.status === "conducted" ? new Date(tempDa).getTime() > Date.now() : new Date(tempDa).getTime() <= Date.now()))) {
+          setDateTimeError(overdueOverride && value.status === "conducted" ? "Choose a past date and time for a conducted meeting." : "Choose a future date and time for the new meeting.");
+          return;
+        }
         if (isFollowUp) {
           const selectedTime = new Date(tempDa).getTime();
           const conducted = value.status === "conducted";
@@ -372,6 +385,9 @@ const AddMeeting = () => {
                 ? responsibility
                 : { ...sendData, status: sourceMeeting.status }),
               ...meetingVersion(data),
+              requestId,
+              ...(changingResponsible && { scheduleDate: tempDa }),
+              ...(changingResponsible && overdueOverride && { newMeetingStatus: value.status === "conducted" ? "conducted" : "schedule" }),
             },
           });
           // myConsole("update", resUpdate?.data)
@@ -436,6 +452,9 @@ const AddMeeting = () => {
       }
     },
   });
+  const responsibilityChanged = isUpdate && Boolean(values.responsibleUserId) &&
+    meetingId(values.responsibleUserId) !== selfMemberId;
+  const overdueOverride = canScheduleAfterOverdue(user?.role, sourceMeeting);
   const eligibility = useMeetingEligibility(values.lead, user?._id, !isUpdate);
   const existingMeeting = useExistingMeetingForLead(
     values.lead,
@@ -793,9 +812,14 @@ const AddMeeting = () => {
                     : "Select a lead to verify responsibility."}
               </CustomText>
             )}
-            {!assignmentOnly && (
+            {responsibilityChanged && <CustomText color={['schedule', 'reschedule'].includes(sourceMeeting?.status) && !overdueOverride ? '#B91C1C' : '#2E67BE'} marginBottom={12}>
+              {['schedule', 'reschedule'].includes(sourceMeeting?.status) && !overdueOverride
+                ? 'This lead already has a scheduled meeting. Complete or cancel it first.'
+                : overdueOverride ? 'The previous meeting is overdue. A new meeting will be created; its history will stay unchanged.' : 'A separate scheduled meeting will be created for this person. Select a future date and time.'}
+            </CustomText>}
+            {(!assignmentOnly || responsibilityChanged) && (
               <>
-                {isUpdate ? (
+                {isUpdate && !(responsibilityChanged && overdueOverride) ? (
                   <IllusionBox
                     title="Status"
                     value={sourceMeeting?.status}
@@ -834,7 +858,7 @@ const AddMeeting = () => {
                         return { date: next, time: next };
                       });
                     }}
-                    initialValue={values?.status}
+                    initialValue={responsibilityChanged && overdueOverride && values.status === "reschedule" ? "schedule" : values?.status}
                   />
                 )}
                 {errors.status && touched.status && (
@@ -1020,7 +1044,7 @@ const AddMeeting = () => {
                 <CustomText style={styles.requiredLabel}>
                   Meeting Date & Time *
                 </CustomText>
-                {isUpdate ? (
+                {isUpdate && !responsibilityChanged ? (
                   <IllusionBox
                     title="Meeting Date & Time"
                     value={moment(sourceMeeting?.scheduleDate).format(
@@ -1048,10 +1072,10 @@ const AddMeeting = () => {
                       }
                       initialValue={tempDate?.date}
                       minimumDate={
-                        values.status === "conducted" ? undefined : new Date()
+                        (!responsibilityChanged || overdueOverride) && values.status === "conducted" ? undefined : new Date()
                       }
                       maximumDate={
-                        values.status === "conducted" ? new Date() : undefined
+                        (!responsibilityChanged || overdueOverride) && values.status === "conducted" ? new Date() : undefined
                       }
                     />
 
@@ -1069,7 +1093,7 @@ const AddMeeting = () => {
                           : undefined
                       }
                       minimumDate={
-                        values.status !== "conducted" && isTodaySelected
+                        ((responsibilityChanged && !overdueOverride) || values.status !== "conducted") && isTodaySelected
                           ? new Date()
                           : undefined
                       }

@@ -29,6 +29,10 @@ export function meetingVersion(meeting: any) {
   return { expectedEntryId: meetingId(entry), expectedVersion: meeting.__v };
 }
 export const canAssignMeetingResponsible = (role: string) => ["sup_admin", "sub_admin", "office_admin", "hr"].includes(role);
+export const canScheduleAfterOverdue = (role: string, entry: any) =>
+  ["sup_admin", "hr"].includes(role) && ["schedule", "reschedule"].includes(entry?.status) &&
+  entry?.scheduleDate != null && Number.isFinite(new Date(entry.scheduleDate).getTime()) &&
+  new Date(entry.scheduleDate).getTime() < Date.now();
 
 export function meetingActions(meeting: any, now = Date.now()) {
   const entry = latestMeetingEntry(meeting);

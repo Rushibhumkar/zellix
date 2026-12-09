@@ -10,6 +10,7 @@ import { useMeetingMemberOptions } from "../../hooks/useMeetingLifecycle";
 import {
   canAssignMeetingResponsible,
   combineMeetingDate,
+  canScheduleAfterOverdue,
   isMeetingConflict,
   meetingActions,
   meetingId,
@@ -150,6 +151,10 @@ const MeetingReschedule = () => {
     },
     validationSchema: resheduleSchema,
     onSubmit: async (value) => {
+      if (responsibleSelection && meetingId(responsibleSelection) !== meetingId(defaultResponsible) && !canScheduleAfterOverdue(user?.role, lastMeeting)) {
+        toast.error("This lead already has a scheduled meeting. Complete or cancel it first.");
+        return;
+      }
       try {
         setIsLoadingMeeting(true);
         if (
