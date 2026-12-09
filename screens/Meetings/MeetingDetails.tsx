@@ -350,17 +350,6 @@ const MeetingDetails = () => {
                 {/* Change Status */}
                 {user?._id === detail?.createdBy?._id && (
                   <>
-                    <TouchableOpacity
-                      style={styles.actionItem}
-                      onPress={() => {
-                        setShowActionsMenu(false);
-                        handleConvertToBooking();
-                      }}
-                    >
-                      <CustomText style={styles.actionTextItem}>
-                        Convert to Booking
-                      </CustomText>
-                    </TouchableOpacity>
                     {/* Reschedule Meeting */}
                     <TouchableOpacity
                       style={[styles.actionItem, { borderBottomWidth: 0 }]}

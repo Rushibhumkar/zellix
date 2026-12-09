@@ -358,29 +358,8 @@ const MeetingsNavigator = () => {
           headerShown: false,
         }}
       />
-      <Stack.Screen
-        name="DeveloperInformation2"
-        component={DeveloperInformation}
-        options={{
-          headerShown: false,
-        }}
-      />
       {/* clientInformation */}
-      <Stack.Screen
-        name="clientInformationByMeet"
-        component={ClientInformation}
-        options={{
-          headerShown: false,
-        }}
-      />
       {/* agentByMeet */}
-      <Stack.Screen
-        name="agentByMeet"
-        component={Agents}
-        options={{
-          headerShown: false,
-        }}
-      />
       <Stack.Screen
         name="meetingReschedule"
         component={MeetingReschedule}
@@ -453,27 +432,6 @@ const BookingNavigator = () => {
         name="allBookings"
         component={AllBookings}
         options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="DeveloperInformation"
-        component={DeveloperInformation}
-        options={{
-          headerShown: false,
-        }}
-      />
-      <Stack.Screen
-        name="clientInformation"
-        component={ClientInformation}
-        options={{
-          headerShown: false,
-        }}
-      />
-      <Stack.Screen
-        name="Agents"
-        component={Agents}
-        options={{
-          headerShown: false,
-        }}
       />
       <Stack.Screen
         name="BookingDetail"

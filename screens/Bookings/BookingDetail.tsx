@@ -63,12 +63,16 @@ import { bookingCommand, bookingError, refreshBookingQueries } from "../../utils
 import { useAppToast } from "../../components/AppToast";
 
 const approvalStatus = {
-  pending: "Pending",
+  draft: "Draft",
+  pending: "In Review",
+  changes_requested: "Changes Requested",
   approved: "Approved",
   rejected: "Rejected",
 };
 
 const approvalStatusColor = {
+  draft: "#64748B",
+  changes_requested: "#B45309",
   approved: color.green,
   rejected: "red",
   pending: "rgb(242,146,57)",
@@ -141,25 +145,10 @@ const BookingDetail = () => {
   const [ownerInfo, setOwnerInfo] = useState({});
   const ownerInfoModal = useModal();
   const { data: permission = {} } = useGetUserPermission(user?._id);
-  const canUpdateBooking = checkPermission(
-    permission,
-    "Bookings",
-    "update",
-    user?.role,
-  );
+  const canUpdateBooking = false;
 
-  const canApproveRejectBooking = checkPermission(
-    permission,
-    "Bookings",
-    "approveReject",
-    user?.role,
-  );
-  const canChangePaymentStatus = checkPermission(
-    permission,
-    "Bookings",
-    "changePaymentStatus",
-    user?.role,
-  );
+  const canApproveRejectBooking = false;
+  const canChangePaymentStatus = false;
 
   const handleAcceptRejectBooking = async (key: "approve" | "reject") => {
     if (mutationBusy.current) return;
@@ -373,16 +362,20 @@ const BookingDetail = () => {
               <CustomBtn title="Retry" onPress={() => refetch()} />
             </View>}
 
-            <BookingReview booking={data} role={user?.role} canUpdate={canUpdateBooking}
-              canFinance={canChangePaymentStatus} canApprove={canApproveRejectBooking} />
             {/* Ownership Details Card */}
+            {data?.status === "changes_requested" && (
+              <View style={styles.card}>
+                <CustomText style={styles.sectionTitle}>Changes Requested</CustomText>
+                <CustomText>{[...(data.actionHistory || [])].reverse().find((entry) => entry.action === "request-changes")?.reason || "Open Zellix web to review and update this booking."}</CustomText>
+              </View>
+            )}
             {data?.ownerShipDetails?.length > 0 && (
               <View style={styles.card}>
                 <View style={styles.cardHeader}>
                   <CustomText style={styles.sectionTitle}>
                     Ownership Details
                   </CustomText>
-                  <TouchableOpacity
+                  {canUpdateBooking && <><TouchableOpacity
                     onPress={() => setShowPopup(!showPopup)}
                     style={styles.menuButton}
                   >
@@ -424,7 +417,7 @@ const BookingDetail = () => {
                         </CustomText>
                       </TouchableOpacity>
                     </View>
-                  </CustomModal>
+                  </CustomModal></>}
                 </View>
                 <View style={styles.divider} />
                 {data?.ownerShipDetails?.map((el, i) => (
@@ -692,18 +685,18 @@ const BookingDetail = () => {
             )}
 
             {/* Update Case Card */}
-            {canUpdateBooking && (
+            {(data?.updateCase?.length > 0) && (
               <View style={styles.card}>
                 <View style={styles.cardHeader}>
                   <CustomText style={styles.sectionTitle}>
                     Update Case
                   </CustomText>
-                  <TouchableOpacity
+                  {canUpdateBooking && <TouchableOpacity
                     onPress={toggleIsModalUpdateCase}
                     style={styles.editButton}
                   >
                     <Feather name="plus" size={18} color={color.mainTxtColor} />
-                  </TouchableOpacity>
+                  </TouchableOpacity>}
                 </View>
                 <View style={styles.divider} />
                 {data?.updateCase?.length > 0 ? (
