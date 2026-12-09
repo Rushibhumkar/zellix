@@ -7,7 +7,7 @@ const React = {
   useState: value => [value, () => {}],
 };
 let data;
-const native = Object.fromEntries(['View', 'Text', 'FlatList', 'RefreshControl', 'Pressable', 'TouchableOpacity'].map(key => [key, key]));
+const native = Object.fromEntries(['View', 'Text', 'FlatList', 'RefreshControl', 'Pressable', 'TouchableOpacity', 'ScrollView'].map(key => [key, key]));
 native.StyleSheet = { create: value => value };
 native.Linking = { openURL: async () => {} };
 function load(file) {
@@ -102,3 +102,38 @@ list = find(Details(), 'FlatList');
 assert.match(text(list.props.ListFooterComponent), /Attendance timeline/);
 assert.doesNotMatch(text(list.props.ListFooterComponent), /Last Visit Out used as checkout/);
 console.log('Mobile attendance duration, paired sessions, checkout source, listing and legacy rendering checks passed.');
+
+
+// Swiping badges must not compete with an ancestor card press target.
+const badgeItem = {
+  name: 'Sourav Abhishek Vishwanathan', status: 'present', workDate: '2026-12-03',
+  visitCount: 2, lateMinutes: 25, reviewFlags: ['Missing check-out'], issue: true, resolve: false,
+  displaySummary: { state: 'final', checkOutDerived: true, checkOutExplanation: 'Last Visit Out used as checkout' },
+};
+let openedCards = 0;
+const badgeCard = Row({ item: badgeItem, onPress: () => openedCards++ });
+function nodePaths(node, ancestors = []) {
+  if (Array.isArray(node)) return node.flatMap(child => nodePaths(child, ancestors));
+  if (!node || typeof node !== 'object') return [];
+  return [[...ancestors, node], ...nodePaths(node.props?.children, [...ancestors, node])];
+}
+const paths = nodePaths(badgeCard);
+const scrollPath = paths.find(path => path.at(-1).type === 'ScrollView');
+assert.ok(scrollPath, 'All badges share one native horizontal ScrollView');
+assert.ok(!scrollPath.slice(0, -1).some(node => node.type === 'TouchableOpacity'), 'No card press target may wrap the badge scroller');
+const scroller = scrollPath.at(-1);
+assert.equal(scroller.props.horizontal, true);
+assert.equal(scroller.props.nestedScrollEnabled, true);
+assert.equal(scroller.props.directionalLockEnabled, true);
+assert.equal(scroller.props.style.width, '100%', 'Viewport stays within the card width');
+assert.equal(scroller.props.contentContainerStyle.flexWrap, 'nowrap');
+for (const pattern of [/2\s+visits/, /Present/, /Late/, /Needs Review/, /Last Visit Out used as checkout/, /Issue open/]) {
+  assert.match(text(scroller), pattern);
+}
+assert.equal((text(badgeCard).match(/Last Visit Out used as checkout/g) || []).length, 1);
+assert.equal((text(badgeCard).match(/Issue open/g) || []).length, 1);
+const cardTargets = paths.map(path => path.at(-1)).filter(node => node.type === 'TouchableOpacity');
+assert.equal(cardTargets.length, 2);
+cardTargets.forEach(node => node.props.onPress());
+assert.equal(openedCards, 2, 'Identity and punch areas still open attendance details');
+console.log('Attendance badge scroll: independent gesture area, bounded viewport, single-line strip, labels and card navigation passed.');
