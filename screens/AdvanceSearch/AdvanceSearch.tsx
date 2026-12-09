@@ -22,6 +22,7 @@ import CustomInput from "../../myComponents/CustomInput/CustomInput";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import DatePickerExpo from "../../myComponents/DatePickerExpo/DatePickerExpo";
 import DropdownRNE from "../../myComponents/DropdownRNE/DropdownRNE";
+import CustomCheckBox from "../../myComponentsHRM/CutomCheckBox/CustomCheckBox";
 import {
   selectUser,
   setBookingQueryKey,
@@ -80,6 +81,10 @@ let arrOfKeys = {
     "token",
     "type",
     "unit",
+    "name",
+    "assistantManager",
+    "teamId",
+    "exclude",
   ],
   meeting: [
     "type",
@@ -144,7 +149,7 @@ const AdvanceSearch = () => {
   } = useSelector(selectUser);
   const userRole = user?.role;
 
-  const filteredTeams = [roleEnum.sup_admin, roleEnum.sub_admin].includes(
+  const filteredTeams = [roleEnum.sup_admin, roleEnum.sub_admin, "hr", "office_admin", "developer"].includes(
     userRole,
   )
     ? team || []
@@ -189,19 +194,23 @@ const AdvanceSearch = () => {
   const onlyBooking = category === "booking";
   const onlyLead = category === "lead";
   const inBookingMeeting = category === "booking" || category === "meeting";
-  const isAdmin = ["sup_admin", "sub_admin", "developer"].includes(user?.role);
+  const isBookingAdmin = onlyBooking && ["hr", "office_admin"].includes(user?.role);
+  const isAdmin = isBookingAdmin || ["sup_admin", "sub_admin", "developer"].includes(user?.role);
   const isAdminSrManager =
+    isBookingAdmin ||
     user?.role === "sup_admin" ||
     user?.role === "sub_admin" ||
     user?.role === "developer" ||
     user?.role === "sr_manager";
   const isAdminSrManagerManager =
+    isBookingAdmin ||
     user?.role === "sup_admin" ||
     user?.role === "sub_admin" ||
     user?.role === "developer" ||
     user?.role === "sr_manager" ||
     user?.role === "manager";
   const isAdminSrMngMngAssistantMng =
+    isBookingAdmin ||
     user?.role === "sup_admin" ||
     user?.role === "sub_admin" ||
     user?.role === "developer" ||
@@ -249,12 +258,15 @@ const AdvanceSearch = () => {
         const sendData = {
           ...values,
           status: bookingStatus,
+          ...(onlyBooking && {
+            clientMobile: values.mobile ? `${values.code ? `${values.code}-` : ""}${values.mobile}` : "",
+          }),
           individual: teamOption === "myLead",
           startDate: values.startDate
-            ? new Date(values.startDate).toISOString()
+            ? (onlyBooking ? moment(values.startDate).format("YYYY-MM-DD") : new Date(values.startDate).toISOString())
             : null,
           endDate: values.endDate
-            ? new Date(values.endDate).toISOString()
+            ? (onlyBooking ? moment(values.endDate).format("YYYY-MM-DD") : new Date(values.endDate).toISOString())
             : null,
           // assignedAt: values.assignedAt
           //   ? new Date(values.assignedAt).toISOString()
@@ -663,6 +675,21 @@ const AdvanceSearch = () => {
               />
             )}
             {/* jugar for dropdown value clear */}
+            {onlyBooking && [
+              ...(isAdmin ? [{ key: "srManager", label: "Sr Manager" }] : []),
+              ...(isAdminSrManager ? [{ key: "manager", label: "Team Manager" }] : []),
+              ...(isAdminSrManagerManager ? [{ key: "assistantManager", label: "Assistant Manager" }] : []),
+              ...(isAdminSrMngMngAssistantMng ? [{ key: "teamLead", label: "Team Lead" }] : []),
+              ...(!isAgent ? [{ key: "agent", label: "Agents" }] : []),
+            ].map(({ key, label }) => (
+              <CustomCheckBox
+                key={`exclude-${key}`}
+                title={`Exclude selected ${label}`}
+                isCheck={values?.exclude?.[key] === true}
+                onPress={(checked) => setFieldValue("exclude", { ...(values.exclude || {}), [key]: checked })}
+                marginBottom={12}
+              />
+            ))}
             {onlyBooking && (
               <>
                 <>
@@ -843,6 +870,7 @@ const AdvanceSearch = () => {
                 arrOfObj={teamOptions}
                 initialValue={values?.teamId}
                 onChange={(v) => setFieldValue("teamId", v)}
+                isMultiSelect={onlyBooking}
                 isSearch
                 mode="modal"
               />

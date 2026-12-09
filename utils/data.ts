@@ -363,8 +363,10 @@ export const mobileCodeWithIdKey = mobileCode?.map((el) => {
 });
 
 export const inBookingStatus = [
+  { _id: "draft", name: "Draft" },
+  { _id: "pending", name: "In Review" },
+  { _id: "changes_requested", name: "Changes Requested" },
   { _id: "approved", name: "Approved" },
-  { _id: "pending", name: "Pending" },
   { _id: "rejected", name: "Rejected" },
 ];
 
