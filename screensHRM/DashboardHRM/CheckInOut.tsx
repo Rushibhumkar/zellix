@@ -1,3 +1,8 @@
+import { usePunchPosition } from "../../hooks/usePunchPosition";
+import {
+  PunchGeofence,
+  punchGeofenceError,
+} from "../../utils/attendanceGeofence";
 import { AppToastHost, useAppToast } from "../../components/AppToast";
 import type { AppToastHostHandle } from "../../components/AppToast";
 import React, { useCallback, useRef, useState } from "react";
@@ -9,14 +14,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Feather } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { axiosInstance } from "../../services/authApi/axiosInstance";
-import { Dropdown } from "react-native-element-dropdown";
+import AttendanceLocationSelect from "../../myComponentsHRM/SearchBox/AttendanceLocationSelect";
 import { useQuery } from "@tanstack/react-query";
 import { getAttendancePunchLocations } from "../../services/hrmApi/siteVisitLocationsApi";
 import ModalWithBlur from "../../myComponentsHRM/ModalWithBlur/ModalWithBlur";
@@ -24,8 +28,8 @@ import ModalWithBlur from "../../myComponentsHRM/ModalWithBlur/ModalWithBlur";
 const labels = {
   CHECK_IN: "Check In",
   CHECK_OUT: "Check Out",
-  VISIT_IN: "Visit In",
-  VISIT_OUT: "Visit Out",
+  VISIT_IN: "Start Visit",
+  VISIT_OUT: "End Visit",
 };
 const successMessages = {
   CHECK_IN: "Checked in successfully.",
@@ -53,6 +57,10 @@ export default function CheckInOut({
   const [canEndWithVisit, setCanEndWithVisit] = useState(false);
   const [selected, setSelected] = useState<Action>();
   const [policyRevision, setPolicyRevision] = useState(0);
+  const [punchGeofences, setPunchGeofences] = useState<
+    Partial<Record<Action, PunchGeofence>>
+  >({});
+  const getPunchPosition = usePunchPosition(Boolean(selected));
   const [siteVisitAvailable, setSiteVisitAvailable] = useState(false);
   const [activeSiteVisitName, setActiveSiteVisitName] = useState<string>();
   const [checkedInAt, setCheckedInAt] = useState<string | null>(null);
@@ -60,12 +68,16 @@ export default function CheckInOut({
   const [activeVisitAt, setActiveVisitAt] = useState<string | null>(null);
   const [siteId, setSiteId] = useState<string>();
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
-  const { height: windowHeight } = useWindowDimensions();
   const sites = useQuery({
     queryKey: ["attendancePunchLocations", selected, policyRevision],
-    queryFn: ({ signal }) => getAttendancePunchLocations(selected as "CHECK_IN" | "VISIT_IN", signal),
+    refetchInterval:
+      selected === "CHECK_IN" || selected === "VISIT_IN" ? 10000 : false,
+    queryFn: ({ signal }) =>
+      getAttendancePunchLocations(selected as "CHECK_IN" | "VISIT_IN", signal),
     staleTime: 0,
-    enabled: (selected === "CHECK_IN" || selected === "VISIT_IN") && availability?.[selected] === null,
+    enabled:
+      (selected === "CHECK_IN" || selected === "VISIT_IN") &&
+      availability?.[selected] === null,
   });
   const [remarks, setRemarks] = useState("");
   const [remarksRequired, setRemarksRequired] = useState(false);
@@ -93,6 +105,7 @@ export default function CheckInOut({
       if (version !== refreshVersion.current) return;
       setAvailability(data.actions);
       setPolicyRevision(data.attendancePolicyRevision || 0);
+      setPunchGeofences(data.punchGeofences || {});
       setRemarksRequired(data.visitOutRemarksRequired === true);
       setOfficePunchEnabled(data.mobileOfficePunchEnabled === true);
       setSiteVisitAvailable(data.siteVisitAvailable === true);
@@ -130,21 +143,32 @@ export default function CheckInOut({
       return;
     }
     if (endWorkday && (action !== "VISIT_OUT" || !canEndWithVisit)) return;
-    if (availability?.[action] || (officeActions.includes(action) ? !officePunchEnabled : !siteVisitAvailable)) {
+    const isOfficeAction = officeActions.includes(action);
+    if (
+      availability?.[action] ||
+      (isOfficeAction
+        ? !officePunchEnabled || availability?.[action] !== null
+        : !siteVisitAvailable)
+    ) {
       toast.error(availability?.[action] || "This attendance action is no longer available. Close this dialog and try again.", {}, selected ? visitToastHost.current : null);
       return;
     }
     if (
-      (["CHECK_IN", "VISIT_IN"].includes(action) &&
-        (sites.isFetching || sites.isError || !sites.data?.some((site) => site._id === siteId)))
+      ["CHECK_IN", "VISIT_IN"].includes(action) &&
+      (sites.isFetching ||
+        sites.isError ||
+        !sites.data?.some((site) => site._id === siteId))
     )
       return;
     submitting.current = true;
     setLoadingButton(
       endWorkday
         ? "endWorkday"
-        : action === "CHECK_OUT" ? action : "confirmVisit",
+        : action === "CHECK_OUT"
+          ? action
+          : "confirmVisit",
     );
+    const startedAt = Date.now();
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted) {
@@ -174,17 +198,28 @@ export default function CheckInOut({
       }
       let coords: Location.LocationObjectCoords;
       try {
-        ({ coords } = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High,
-        }));
+        ({ coords } = await getPunchPosition());
       } catch {
-        toast.error(
-          "Could not get your location. Move to an open area and try again.",
-          {},
-          selected ? visitToastHost.current : null,
-        );
+        toast.error("Could not get your location. Move to an open area and try again.", {}, selected ? visitToastHost.current : null);
         return;
       }
+      const selectedSite = sites.data?.find((site) => site._id === siteId);
+      const fence = ["CHECK_IN", "VISIT_IN"].includes(action)
+        ? selectedSite
+        : punchGeofences[action];
+      const geofenceError = punchGeofenceError(
+        fence as PunchGeofence | undefined,
+        coords,
+      );
+      if (geofenceError) {
+        toast.error(geofenceError, {}, selected ? visitToastHost.current : null);
+        return;
+      }
+      if (__DEV__)
+        console.info("Attendance GPS ready", {
+          elapsedMs: Date.now() - startedAt,
+        });
+      const apiStartedAt = Date.now();
       if (
         request.current?.action !== action ||
         request.current.siteId !== siteId ||
@@ -208,10 +243,15 @@ export default function CheckInOut({
           accuracy: coords.accuracy,
         },
       });
+      if (__DEV__)
+        console.info("Attendance API completed", {
+          elapsedMs: Date.now() - apiStartedAt,
+        });
       request.current = undefined;
       refreshVersion.current++;
       setAvailability(data.actions);
       setPolicyRevision(data.attendancePolicyRevision || 0);
+      setPunchGeofences(data.punchGeofences || {});
       setRemarksRequired(data.visitOutRemarksRequired === true);
       setOfficePunchEnabled(data.mobileOfficePunchEnabled === true);
       setSiteVisitAvailable(data.siteVisitAvailable === true);
@@ -258,12 +298,18 @@ export default function CheckInOut({
   }
 
   const needsVisitLocation =
-    (selected === "CHECK_IN" || selected === "VISIT_IN") && (sites.isFetching || sites.isError || !sites.data?.some((site) => site._id === siteId));
+    (selected === "CHECK_IN" || selected === "VISIT_IN") &&
+    (sites.isFetching ||
+      sites.isError ||
+      !sites.data?.some((site) => site._id === siteId));
 
   const renderAction = (action: Action) => {
     const reason = availability?.[action];
-    const alreadyCheckedIn = action === "CHECK_IN" && Boolean(checkedInAt);
+    const isOfficeAction = officeActions.includes(action);
+    const officeActionAllowed = reason === null;
+    const alreadyCheckedIn = action === "CHECK_IN" && !officeActionAllowed && Boolean(checkedInAt);
     const visitStarted = action === "VISIT_IN" && Boolean(activeVisitAt);
+    const disabled = busy || (isOfficeAction ? !officeActionAllowed : !availability || visitStarted);
     const startTime = visitStarted ? activeVisitAt : alreadyCheckedIn ? checkInTime : null;
     const startDate = startTime ? new Date(startTime) : null;
     const startedAt =
@@ -294,12 +340,16 @@ export default function CheckInOut({
         }
         accessibilityState={{
           busy: loadingButton === action,
-          disabled: busy || !availability || visitStarted || alreadyCheckedIn,
+          disabled,
         }}
         accessibilityHint={reason || undefined}
         accessibilityValue={alreadyCheckedIn ? { text: label.replace("\n", " ") } : undefined}
-        disabled={busy || !availability || visitStarted || alreadyCheckedIn}
-        style={[styles.button, styles.actionButton, (!!reason || alreadyCheckedIn) && styles.blocked]}
+        disabled={disabled}
+        style={[
+          styles.button,
+          styles.actionButton,
+          (isOfficeAction ? !officeActionAllowed : !!reason) && styles.blocked,
+        ]}
         onPress={() => {
           if (reason) toast.error(reason);
           else if (action !== "CHECK_OUT") {
@@ -307,6 +357,7 @@ export default function CheckInOut({
             setSiteId(undefined);
             setRemarks("");
             setSelected(action);
+            void refresh();
           } else void submit(action);
         }}
       >
@@ -320,7 +371,7 @@ export default function CheckInOut({
             style={[
               styles.buttonText,
               styles.actionText,
-              (!!reason || alreadyCheckedIn) && styles.blockedText,
+              (isOfficeAction ? !officeActionAllowed : !!reason) && styles.blockedText,
             ]}
           >
             {label}
@@ -329,6 +380,21 @@ export default function CheckInOut({
       </Pressable>
     );
   };
+
+  const bothActionsUnavailable = (actions: Action[]) =>
+    actions.every(action => Boolean(availability?.[action]));
+
+  const renderActionReasons = (actions: Action[]) => actions.map(action => {
+    const reason = availability?.[action];
+    if (!reason) return null;
+    return <View key={action} style={styles.actionReason} accessible
+      accessibilityLabel={`${labels[action]}: ${reason}`}>
+      <Feather name="info" size={16} color="#B42318" accessible={false} style={{ marginTop: 1 }} />
+      <Text style={styles.actionReasonText}>
+        <Text style={styles.actionReasonLabel}>{labels[action]}: </Text>{reason}
+      </Text>
+    </View>;
+  });
 
   return (
     <View style={styles.wrapper}>
@@ -344,28 +410,34 @@ export default function CheckInOut({
             <View style={styles.actionCard}>
               <View style={styles.actionCardHeading}>
                 <Feather name="clock" size={18} color="#2E67BE" />
-                <Text style={styles.actionCardTitle}>Daily attendance</Text>
+                <Text style={styles.actionCardTitle}>Office Check-In</Text>
               </View>
               <Text style={styles.actionCardHelp}>
                 Record your workday with Check In and Check Out.
               </Text>
-              <View style={styles.actionRow}>
-                {officeActions.map(renderAction)}
-              </View>
+              {officeActions.some(action => availability?.[action] === null) && (
+                <View style={styles.actionRow}>
+                  {officeActions.map(renderAction)}
+                </View>
+              )}
+              <View accessibilityLiveRegion="polite">{renderActionReasons(officeActions)}</View>
             </View>
           )}
           {siteVisitAvailable && (
             <View style={styles.actionCard}>
               <View style={styles.actionCardHeading}>
                 <Feather name="map-pin" size={18} color="#2E67BE" />
-                <Text style={styles.actionCardTitle}>Visits</Text>
+                <Text style={styles.actionCardTitle}>Field Visits</Text>
               </View>
               <Text style={styles.actionCardHelp}>
-                Start a visit with Visit In. Use Visit Out when it ends.
+                Use Start Visit when you arrive and End Visit when you finish.
               </Text>
-              <View style={styles.actionRow}>
-                {visitActions.map(renderAction)}
-              </View>
+              {!bothActionsUnavailable(visitActions) && (
+                <View style={styles.actionRow}>
+                  {visitActions.map(renderAction)}
+                </View>
+              )}
+              <View accessibilityLiveRegion="polite">{renderActionReasons(visitActions)}</View>
             </View>
           )}
         </View>
@@ -373,9 +445,7 @@ export default function CheckInOut({
       <ModalWithBlur
         visible={!!selected}
         overlay={<AppToastHost ref={visitToastHost} />}
-        contentHeight={
-          (selected === "CHECK_IN" || selected === "VISIT_IN") && locationPickerOpen ? "75%" : undefined
-        }
+        scrollableContent
         onClose={() => {
           if (!busy) {
             setLocationPickerOpen(false);
@@ -391,49 +461,48 @@ export default function CheckInOut({
               onPress={() => void sites.refetch()}
             >
               <Text style={styles.siteHelp}>
-                {(sites.error as any)?.response?.data?.message || "Could not load attendance locations."} Tap to retry.
+                {(sites.error as any)?.response?.data?.message ||
+                  "Could not load attendance locations."}{" "}
+                Tap to retry.
               </Text>
             </Pressable>
           ) : sites.isPending ? (
             <ActivityIndicator accessibilityLabel="Loading attendance locations" />
           ) : !sites.data?.length ? (
             <Text style={styles.siteHelp}>
-              No allowed attendance locations are configured. Contact your administrator.
+              No allowed attendance locations are configured. Contact your
+              administrator.
             </Text>
           ) : (
-            <Dropdown
-              style={[styles.input, styles.locationPicker]}
-              containerStyle={styles.locationMenu}
-              placeholderStyle={styles.sitePlaceholder}
-              selectedTextStyle={styles.siteSelection}
-              data={sites.data}
-              labelField="displayName"
-              valueField="_id"
+            <AttendanceLocationSelect
+              key={selected}
+              data={sites.data || []}
               value={siteId}
-              mode="modal"
-              onFocus={() => setLocationPickerOpen(true)}
-              onBlur={() => setLocationPickerOpen(false)}
+              open={locationPickerOpen}
+              onOpenChange={setLocationPickerOpen}
               onChange={(site) => setSiteId(site._id)}
-              placeholder="Select attendance location"
-              accessibilityLabel="Select attendance location"
-              disable={busy}
-              search
-              searchPlaceholder="Search sales centers or office"
-              maxHeight={Math.min(280, Math.round(windowHeight * 0.4))}
+              disabled={busy}
+              reservedHeight={selected === "CHECK_IN" ? 250 : 330}
             />
           ))}
         {selected === "VISIT_OUT" && activeSiteVisitName && (
           <Text style={styles.siteHelp}>{activeSiteVisitName}</Text>
         )}
-        {!officeActions.includes(selected as Action) && <TextInput
-          editable={!busy}
-          style={styles.input}
-          placeholder={selected === "VISIT_OUT" && remarksRequired ? "Visit Out remarks (required)" : "Remarks (optional)"}
-          value={remarks}
-          onChangeText={setRemarks}
-          placeholderTextColor="#94A3B8"
-          maxLength={1000}
-        />}
+        {!officeActions.includes(selected as Action) && (
+          <TextInput
+            editable={!busy}
+            style={styles.input}
+            placeholder={
+              selected === "VISIT_OUT" && remarksRequired
+                ? "Visit remarks (required)"
+                : "Remarks (optional)"
+            }
+            value={remarks}
+            onChangeText={setRemarks}
+            placeholderTextColor="#94A3B8"
+            maxLength={1000}
+          />
+        )}
         <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
@@ -481,18 +550,25 @@ export default function CheckInOut({
         </View>
         {selected === "VISIT_OUT" && canEndWithVisit && (
           <View style={styles.workdayHelp}>
-            <Feather name="info" size={18} color="#2E67BE" style={styles.workdayHelpIcon} />
+            <Feather
+              name="info"
+              size={18}
+              color="#2E67BE"
+              style={styles.workdayHelpIcon}
+            />
             <View style={styles.workdayHelpCopy}>
               <View style={styles.workdayHelpPoint}>
                 <Text style={styles.workdayHelpBullet}>•</Text>
                 <Text style={styles.workdayHelpText}>
-                  <Text style={styles.workdayHelpLabel}>Confirm:</Text> Ends only this visit and keeps your workday open.
+                  <Text style={styles.workdayHelpLabel}>Confirm:</Text> Ends
+                  only this visit and keeps your workday open.
                 </Text>
               </View>
               <View style={styles.workdayHelpPoint}>
                 <Text style={styles.workdayHelpBullet}>•</Text>
                 <Text style={styles.workdayHelpText}>
-                  <Text style={styles.workdayHelpLabel}>End workday too:</Text> Ends this visit and checks you out for the day.
+                  <Text style={styles.workdayHelpLabel}>End workday too:</Text>{" "}
+                  Ends this visit and checks you out for the day.
                 </Text>
               </View>
             </View>
@@ -514,8 +590,22 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   actionCardHeading: { flexDirection: "row", alignItems: "center", gap: 8 },
-  actionCardTitle: { flex: 1, color: "#1E3A5F", fontSize: 15, fontWeight: "700" },
-  actionCardHelp: { color: "#64748B", fontSize: 12, lineHeight: 18, marginTop: 6, marginBottom: 12 },
+  actionCardTitle: {
+    flex: 1,
+    color: "#1E3A5F",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  actionCardHelp: {
+    color: "#64748B",
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 6,
+    marginBottom: 12,
+  },
+  actionReason: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 10, marginTop: 8, borderRadius: 8, backgroundColor: "#FEF3F2" },
+  actionReasonText: { flex: 1, minWidth: 0, color: "#B42318", fontSize: 12, lineHeight: 18 },
+  actionReasonLabel: { fontWeight: "600", color: "#912018" },
   actionRow: { flexDirection: "row", alignItems: "stretch", gap: 10 },
   actionButton: {
     flex: 1,
@@ -566,7 +656,12 @@ const styles = StyleSheet.create({
   },
   blocked: { backgroundColor: "#F1F5F9", borderColor: "#E2E8F0" },
   blockedText: { color: "#475569" },
-  buttonText: { color: "#FFFFFF", fontWeight: "600", flexShrink: 1, textAlign: "center" },
+  buttonText: {
+    color: "#FFFFFF",
+    fontWeight: "600",
+    flexShrink: 1,
+    textAlign: "center",
+  },
   title: { fontSize: 18, fontWeight: "700" },
   input: {
     borderWidth: 1,

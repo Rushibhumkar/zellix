@@ -6,7 +6,7 @@ import {
   Text,
   View,
 } from "react-native";
-import React, { useState } from "react";
+import React from "react";
 import Container from "../../../myComponents/Container/Container";
 import Header from "../../../components/Header";
 import MainTitle from "../../../myComponents/MainTitle/MainTitle";
@@ -29,18 +29,8 @@ const MeetingInfo = ({
   onBackPress,
 }: any) => {
   const meetingsInfo = useLatestMeetings(leadId);
-  const [refreshing, setRefreshing] = useState(false);
   const meetings = meetingsInfo?.data?.meetings ?? [];
   const totalMeetings = meetingsInfo?.data?.totalMeetings ?? meetings.length;
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await meetingsInfo.refetch();
-    } finally {
-      setRefreshing(false);
-    }
-  };
 
   return (
     <Container>
@@ -56,7 +46,10 @@ const MeetingInfo = ({
       <ScrollView
         style={{ padding: 20 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={meetingsInfo.isRefetching}
+            onRefresh={() => meetingsInfo.refetch({ cancelRefetch: false })}
+          />
         }
       >
         <View style={{ paddingBottom: 150 }}>
@@ -78,7 +71,7 @@ const MeetingInfo = ({
                 minHeight: sizes.height / 2,
               }}
             >
-              <ActivityIndicator size="large" color={color.mainTxtColor} />
+              <ActivityIndicator size="large" color={color.mainTxtColor} accessibilityLabel="Loading lead meetings" />
             </View>
           ) : !meetingsInfo?.isLoading && meetings.length > 0 ? (
             meetings.map((x, i) => {

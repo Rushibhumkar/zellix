@@ -20,6 +20,10 @@ const readPermissions = (response: any): AttendancePermissions => {
   if (typeof permissions.officeName !== "string" || !permissions.officeName.trim() || permissions.officeName.length > 100 ||
     [permissions.checkIn, permissions.visitIn].some(rule => typeof rule.allowOffice !== "boolean" || typeof rule.allowSalesCenters !== "boolean"))
     throw new Error("Invalid attendance location permissions response.");
+  for (const [key, limit] of [["officeLatitude", 90], ["officeLongitude", 180]] as const) {
+    if (permissions[key] !== undefined && (typeof permissions[key] !== "number" || !Number.isFinite(permissions[key]) || Math.abs(permissions[key]) > limit))
+      throw new Error("Invalid office coordinates response. Please retry.");
+  }
   return { ...data, permissions };
 };
 export const getAttendancePermissions = async (): Promise<AttendancePermissions> =>

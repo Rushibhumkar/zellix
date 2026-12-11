@@ -1,3 +1,4 @@
+import type { NotificationPage } from "../services/rootApi/notificationApi";
 import { getAttendanceList } from "../services/hrmApi/attendanceListApi";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
@@ -354,22 +355,17 @@ export const useGetNotificationHrm = () => {
   return { ...res, data };
 };
 //
-export const useGetNotificationInCRM = ({ id }) => {
-  let res = useInfiniteQuery<any, any>({
-    queryKey: ["getNotificationInCRM"],
-    queryFn: ({ pageParam }) => getNotificationInCRM({ pageParam, id }),
-    getNextPageParam: (lastPage, allPages) => {
-      return lastPage?.pagination?.isNextPage
-        ? parseInt(lastPage.pagination.currentPage) + 1
-        : null;
-    },
+export const useGetNotificationInCRM = ({ id }: { id?: string }) => {
+  const res = useInfiniteQuery<NotificationPage, Error>({
+    queryKey: ["getNotificationInCRM", id],
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => getNotificationInCRM({ pageParam: Number(pageParam), id: id!, signal }),
+    getNextPageParam: lastPage => lastPage?.pagination?.isNextPage ? Number(lastPage.pagination.currentPage) + 1 : undefined,
     enabled: !!id,
+    staleTime: 15000,
   });
-  let data: any = [];
-  if (res) {
-    data = res?.data?.pages?.map((page) => page?.data).flat();
-  }
-  return { ...res, data };
+  const pages = res.data?.pages || [];
+  return { ...res, data: pages.flatMap(page => Array.isArray(page?.data) ? page.data : []), unreadCount: pages[0]?.unreadCount };
 };
 
 export const useGetAllCandidates = ({ search, limit = 10, status = "", startDate = "", endDate = "" }) => {

@@ -1,3 +1,4 @@
+import { pendingLeadClaimReminder, subscribeLeadClaimReminder, consumeLeadClaimReminder, leadClaimReminderDestination } from "../utils/leadClaimReminderNotification";
 import {
   createNavigationContainerRef,
   NavigationContainer,
@@ -63,7 +64,7 @@ import MeetingReschedule from "../screens/Meetings/MeetingReschedule";
 import { getData, getDataJson } from "../hooks/useAsyncStorage";
 import { useSelector, useStore } from "react-redux";
 import { selectUser, setUserInfo } from "../redux/userSlice";
-import { HRManagementStack } from "./HRManagementStack";
+import { HRManagementStack, AllUsersHRMStack, AllLeaveStack, AttendanceStack } from "./HRManagementStack";
 import SettingHRM from "../screensHRM/NotificationAndSetting/SettingHRM";
 import NotificationHRM from "../screensHRM/NotificationAndSetting/NotificationHRM";
 import UserDetailHRM from "../screensHRM/UsersHRM/UserDetailHRM";
@@ -123,6 +124,8 @@ export const navigate = (name, params) => {
 };
 
 const BottomTabs = () => {
+  const [claimReminder, setClaimReminder] = useState(pendingLeadClaimReminder);
+  useEffect(() => subscribeLeadClaimReminder(() => setClaimReminder(pendingLeadClaimReminder())), []);
   const [pendingMeeting, setPendingMeeting] = useState(pendingMeetingNotification);
   useEffect(() => subscribeMeetingNotification(() => setPendingMeeting(pendingMeetingNotification())), []);
   const { user } = useSelector(selectUser);
@@ -164,7 +167,23 @@ const BottomTabs = () => {
 
   const isAgent = user?.role === "agent";
   const insets = useSafeAreaInsets();
-  const { data: permission = {} } = useGetUserPermission(user?._id);
+  const { data: permission = {}, isSuccess: permissionsReady } = useGetUserPermission(user?._id);
+
+  useEffect(() => {
+    if (!claimReminder || !user?._id || !permissionsReady) return;
+    const destination = leadClaimReminderDestination(claimReminder, user._id);
+    if (!destination || !checkPermission(permission, "Leads", "sidebar", user.role)) {
+      consumeLeadClaimReminder(claimReminder.reminderId); setClaimReminder(null); return;
+    }
+    const open = () => {
+      if (!navigationRef.isReady()) return;
+      navigate("Dashboard", destination);
+      consumeLeadClaimReminder(claimReminder.reminderId); setClaimReminder(null);
+      clearInterval(timer);
+    };
+    const timer = setInterval(open, 100);
+    return () => clearInterval(timer);
+  }, [claimReminder, user?._id, user?.role, permissionsReady, permission]);
 
   const canViewMeetings = checkPermission(
     permission,
@@ -351,29 +370,8 @@ const MeetingsNavigator = () => {
           headerShown: false,
         }}
       />
-      <Stack.Screen
-        name="DeveloperInformation2"
-        component={DeveloperInformation}
-        options={{
-          headerShown: false,
-        }}
-      />
       {/* clientInformation */}
-      <Stack.Screen
-        name="clientInformationByMeet"
-        component={ClientInformation}
-        options={{
-          headerShown: false,
-        }}
-      />
       {/* agentByMeet */}
-      <Stack.Screen
-        name="agentByMeet"
-        component={Agents}
-        options={{
-          headerShown: false,
-        }}
-      />
       <Stack.Screen
         name="meetingReschedule"
         component={MeetingReschedule}
@@ -446,27 +444,6 @@ const BookingNavigator = () => {
         name="allBookings"
         component={AllBookings}
         options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="DeveloperInformation"
-        component={DeveloperInformation}
-        options={{
-          headerShown: false,
-        }}
-      />
-      <Stack.Screen
-        name="clientInformation"
-        component={ClientInformation}
-        options={{
-          headerShown: false,
-        }}
-      />
-      <Stack.Screen
-        name="Agents"
-        component={Agents}
-        options={{
-          headerShown: false,
-        }}
       />
       <Stack.Screen
         name="BookingDetail"
@@ -777,6 +754,12 @@ const StackNavigation = () => {
           component={BottomTabs}
           options={{ headerShown: false }}
         />
+        <Stack.Screen name="NotificationLeads" component={LeadsNavigator} options={{ headerShown: false }} />
+        <Stack.Screen name="NotificationMeetings" component={MeetingsNavigator} options={{ headerShown: false }} />
+        <Stack.Screen name="NotificationBookings" component={BookingNavigator} options={{ headerShown: false }} />
+        <Stack.Screen name="NotificationUsers" component={AllUsersHRMStack} options={{ headerShown: false }} />
+        <Stack.Screen name="NotificationLeave" component={AllLeaveStack} options={{ headerShown: false }} />
+        <Stack.Screen name="NotificationAttendance" component={AttendanceStack} options={{ headerShown: false }} />
         <Stack.Screen
           name="Notification"
           component={Notification}

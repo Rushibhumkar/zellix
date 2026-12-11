@@ -264,14 +264,31 @@ const AttendanceDetail = () => {
                 <CustomText style={styles.value}>{data.remarks}</CustomText>
               </View>
             )}
-            {!!data?.reviewFlags?.length && (
-              <CustomText style={{ color: "#92400E" }}>{data.reviewFlags.join(" · ")}</CustomText>
+            {(!!data?.reviewFlags?.length || summary.state === "needs_review") && (
+              <View accessibilityRole="alert" style={styles.reviewCard}>
+                <View style={styles.reviewIcon}>
+                  <Feather name="alert-triangle" size={18} color="#92400E" />
+                </View>
+                <View style={styles.reviewContent}>
+                  <CustomText style={styles.reviewTitle}>Attendance needs review</CustomText>
+                  {data?.reviewFlags?.map((flag, index) => (
+                    <View key={`${flag}-${index}`} style={styles.reviewReason}>
+                      <View style={styles.reviewDot} />
+                      <CustomText style={styles.reviewText}>{flag}</CustomText>
+                    </View>
+                  ))}
+                </View>
+              </View>
             )}
             {!!data && <View style={styles.infoCard}>
               <CustomText>Work time {formatAttendanceDuration(summary.workMinutes)}{summary.checkOutDerived ? " (estimated)" : ""}</CustomText>
               {progressLabel && <CustomText style={{ color: "#245AA9" }}>{progressLabel}{progressLabel === "Day in progress" ? " · duration is provisional" : ""}</CustomText>}
-              {summary.state === "needs_review" && <CustomText style={{ color: "#92400E" }}>Attendance needs review</CustomText>}
-              {summary.checkOutDerived && <CustomText style={{ color: "#92400E" }}>{summary.checkOutExplanation || "Last Visit Out used as checkout"}</CustomText>}
+              {summary.checkOutDerived && (
+                <View style={styles.checkoutNotice}>
+                  <Feather name="info" size={14} color="#92400E" />
+                  <CustomText style={styles.reviewText}>{summary.checkOutExplanation || "Last Visit Out used as checkout"}</CustomText>
+                </View>
+              )}
             </View>}
             {!!sessions.length && <View style={styles.timeline}>
               <CustomText style={styles.headingText}>Attendance sessions</CustomText>
@@ -548,6 +565,32 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#1E293B",
   },
+
+  reviewCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 12,
+  },
+  reviewIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "#FEF3C7",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reviewContent: { flex: 1, minWidth: 0, gap: 6 },
+  reviewTitle: { fontSize: 13, fontWeight: "700", lineHeight: 19, color: "#78350F" },
+  reviewReason: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
+  reviewDot: { width: 4, height: 4, borderRadius: 2, marginTop: 7, backgroundColor: "#B45309" },
+  reviewText: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 18, color: "#92400E" },
+  checkoutNotice: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 8 },
 
   infoCard: {
     backgroundColor: "#FFFFFF",

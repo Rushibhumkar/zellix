@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { hasAndroidNativeTabs } from "../../navigation/CRMGlassTabBar";
 import { useDispatch, useSelector } from "react-redux";
 import Card from "../../components/Dashboard/Card";
 import DashbordHeader from "../../components/Dashboard/DashbordHeader";
@@ -78,6 +79,8 @@ const Dashboard = () => {
   const { navigate, dispatch: dispatchNav } = useNavigation();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
+  // Native Android tabs already reserve their height below this screen.
+  const floatingButtonBottom = hasAndroidNativeTabs ? 16 : insets.bottom + 84;
   const [isLoading, setIsLoading] = useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
 
@@ -660,7 +663,7 @@ const Dashboard = () => {
         style={{
           position: "absolute",
           right: 20,
-          bottom: insets.bottom + 152,
+          bottom: floatingButtonBottom + 68,
           width: 54,
           height: 54,
           borderRadius: 27,
@@ -688,7 +691,7 @@ const Dashboard = () => {
           style={{
             position: "absolute",
             right: 20,
-            bottom: insets.bottom + 84,
+            bottom: floatingButtonBottom,
             width: 54,
             height: 54,
             borderRadius: 27,

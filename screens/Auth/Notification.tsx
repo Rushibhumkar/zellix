@@ -1,17 +1,20 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { markAllNotificationsRead, type CRMNotification } from "../../services/rootApi/notificationApi";
 import moment from "moment";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   FlatList,
   StyleSheet,
   Text,
   View,
   TouchableOpacity,
+  Pressable,
   RefreshControl,
   ActivityIndicator,
   Alert,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import Header from "../../components/Header";
 import { MaterialIcons } from "@expo/vector-icons";
 import { selectUser } from "../../redux/userSlice";
@@ -19,7 +22,7 @@ import { getNotificationSeenById } from "../../services/rootApi/userApi";
 import { useGetNotificationInCRM } from "../../hooks/useGetQuerryHRM";
 import LoadingCompo from "../../myComponentsHRM/LoadingCompo/LoadingCompo";
 import NoDataFound from "../../myComponents/NoDataFound/NoDataFound";
-import { routeBooking, routeMeeting } from "../../utils/routes";
+import { notificationTarget, openNotificationTarget } from "../../utils/notificationNavigation";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import { useGetUserPermission } from "../../services/rootApi/permissionApi";
 import { checkPermission } from "../../utils/commonFunctions";
@@ -28,34 +31,52 @@ import { shadowPrimaryColor } from "../../const/globalStyle";
 
 const Notification = () => {
   const { user } = useSelector(selectUser);
-  const { navigate } = useNavigation();
-  const dispatch = useDispatch();
+  const navigation = useNavigation<any>();
+  const openingLock = useRef(false);
+  const queryClient = useQueryClient();
+  const [markingAll, setMarkingAll] = useState(false);
+  const markAllLock = useRef(false);
   const {
     data: notifiData,
     isLoading,
+    isError,
+    isFetching,
+    unreadCount: serverUnreadCount,
     refetch,
     fetchNextPage,
     isFetchingNextPage,
     hasNextPage,
-  } = useGetNotificationInCRM({ id: user._id });
+  } = useGetNotificationInCRM({ id: user?._id });
 
+  const unreadCount = serverUnreadCount ?? (notifiData || []).filter(item => !item.seen).length;
   const [refreshing, setRefreshing] = useState(false);
   const onEndReach = () => {
-    if (hasNextPage && !isLoading && notifiData?.length > 0) {
+    if (hasNextPage && !isFetching && notifiData?.length > 0) {
       fetchNextPage && fetchNextPage();
     }
   };
 
-  const onRefresh = () => {
+  const onRefresh = async () => {
     setRefreshing(true);
-    refetch();
-    setRefreshing(false);
+    try { await refetch(); } finally { setRefreshing(false); }
   };
-  const groupNotificationsByDate = (notifications) => {
+  const readAll = async () => {
+    if (!user?._id || markAllLock.current || openingLock.current || unreadCount === 0) return;
+    markAllLock.current = true; setMarkingAll(true);
+    try {
+      await markAllNotificationsRead(user._id);
+      queryClient.setQueryData(["getNotificationInCRM", user._id], (previous: any) => previous && ({ ...previous,
+        pages: previous.pages.map((page: any) => ({ ...page, unreadCount: 0, data: page.data.map((item: any) => ({ ...item, seen: true })) })) }));
+      void queryClient.invalidateQueries({ queryKey: ["getNotificationInCRM", user._id] });
+    } catch (error: any) {
+      Alert.alert("Could not mark notifications as read", error?.response?.data?.message || "Please check your connection and try again.");
+    } finally { markAllLock.current = false; setMarkingAll(false); }
+  };
+  const groupNotificationsByDate = (notifications: CRMNotification[]): Record<string, CRMNotification[]> => {
     const today = moment().startOf("day");
     const yesterday = moment().subtract(1, "days").startOf("day");
 
-    return notifications.reduce((acc, notification) => {
+    return notifications.reduce<Record<string, CRMNotification[]>>((acc, notification) => {
       const notificationDate = moment(notification?.time).startOf("day");
       let groupKey;
 
@@ -79,101 +100,35 @@ const Notification = () => {
   const { data: permission = {} } = useGetUserPermission(user?._id);
   // myConsole('permisisons',permission);
 
-  const canViewBookingDetails = checkPermission(
-    permission,
-    "Bookings",
-    "viewDetails",
-    user?.role,
-  );
-  const canViewBookings = checkPermission(
-    permission,
-    "Bookings",
-    "sidebar",
-    user?.role,
-  );
-  const canViewMeetings = checkPermission(
-    permission,
-    "Meeting",
-    "sidebar",
-    user?.role,
-  );
-
-  // const groupedNotifications = groupNotificationsByDate(user?.notifications);
   const groupedNotifications = groupNotificationsByDate(notifiData ?? []);
-  const handleNotificationSeen = async (item) => {
+  const handleNotificationSeen = async (item: CRMNotification) => {
+    if (openingLock.current || markAllLock.current || !user?._id) return;
+    openingLock.current = true;
     try {
-      if (!item?.seen) {
-        await getNotificationSeenById(user?._id, item?._id);
-        refetch();
+      if (!item.seen) {
+        await getNotificationSeenById(user._id, item._id);
+        void queryClient.invalidateQueries({ queryKey: ["getNotificationInCRM", user._id] });
       }
-
-      if (item?.type === "Lead") {
-        navigate("allLead2");
+      const target = notificationTarget(item);
+      if (!target) {
+        Alert.alert("Notification", item.message || "No linked screen is available for this notification.");
         return;
       }
-
-      if (item?.type === "LongCallReview") {
-        navigate("allLead2", {
-          screen: "CallListing",
-          params: { tab: "long", status: item?.dataId || "pending" },
-        });
+      const allowed = target.module === "LongCallReview"
+        ? ["sup_admin", "sr_manager", "pnl"].includes(user.role)
+        : checkPermission(permission, target.module, "sidebar", user.role);
+      if (!allowed || (target.module === "Bookings" && target.detail && !checkPermission(permission, "Bookings", "viewDetails", user.role))) {
+        Alert.alert("Access Denied", "You don't have access to this notification's details.");
         return;
       }
-
-      if (item?.type === "Meeting") {
-        if (!canViewMeetings) {
-          Alert.alert(
-            "Access Denied",
-            "You don't have access to view meetings.",
-          );
-          return;
-        }
-
-        if (item?.dataId) {
-          navigate(routeMeeting.MeetingsNavigator, {
-            screen: routeMeeting.MeetingDetails,
-            params: { item: { _id: item.dataId } },
-          });
-        } else {
-          navigate(routeMeeting.MeetingsNavigator);
-        }
-        return;
-      }
-
-      if (item?.type === "Booking") {
-        if (!canViewBookings) {
-          Alert.alert(
-            "Access Denied",
-            "You don't have access to view bookings.",
-          );
-          return;
-        }
-
-        if (!canViewBookingDetails && item?.dataId) {
-          Alert.alert(
-            "Access Denied",
-            "You don't have access to view booking details.",
-          );
-          return;
-        }
-
-        if (item?.dataId) {
-          navigate(routeBooking.bookingNavigator, {
-            screen: routeBooking.BookingDetail,
-            params: { item: { _id: item.dataId } },
-          });
-        } else {
-          navigate(routeBooking.bookingNavigator);
-        }
-        return;
-      }
+      openNotificationTarget(navigation, target);
     } catch (err) {
-      console.log("err", err);
-    }
+      Alert.alert("Could not open notification", "Please check your connection and try again.");
+    } finally { openingLock.current = false; }
   };
 
-  const getTypeColor = (type) => {
-    const colors = {
+  const getTypeColor = (type: string) => {
+    const colors: Record<string, string> = {
       Lead: "#FF6B6B",
       LongCallReview: "#F59E0B",
       Meeting: "#4ECDC4",
@@ -183,8 +138,8 @@ const Notification = () => {
     return colors[type] || colors.Default;
   };
 
-  const getTypeIcon = (type) => {
-    const icons = {
+  const getTypeIcon = (type: string) => {
+    const icons: Record<string, React.ComponentProps<typeof MaterialIcons>["name"]> = {
       Lead: "person",
       LongCallReview: "phone-in-talk",
       Meeting: "event",
@@ -194,7 +149,7 @@ const Notification = () => {
     return icons[type] || icons.Default;
   };
 
-  const NotificationList = ({ item, isDivider }) => {
+  const NotificationList = ({ item, isDivider }: { item: CRMNotification; isDivider?: boolean }) => {
     const typeColor = getTypeColor(item?.type);
 
     return (
@@ -255,8 +210,21 @@ const Notification = () => {
     <>
       <Header title={"Notification"} />
       <View style={styles.container}>
+        <View style={styles.notificationActions}>
+          <Text style={styles.unreadLabel}>{unreadCount} unread</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Mark all as read"
+            accessibilityState={{ disabled: markingAll || isLoading || isError || unreadCount === 0, busy: markingAll }}
+            disabled={markingAll || isLoading || isError || unreadCount === 0} onPress={readAll}
+            style={[styles.readAll, (markingAll || isLoading || isError || unreadCount === 0) && { opacity: 0.5 }]}>
+            {markingAll ? <ActivityIndicator size="small" color="#2D67C6" /> : <MaterialIcons name="done-all" size={18} color="#2D67C6" />}
+            <Text style={styles.readAllText}>{markingAll ? "Marking…" : "Mark all as read"}</Text>
+          </Pressable>
+        </View>
         <FlatList
           data={Object.entries(groupedNotifications)}
+          ListHeaderComponent={isError ? <View accessibilityRole="alert" style={{ padding: 16 }}>
+            <Text>Could not load notifications.</Text><Pressable accessibilityRole="button" onPress={onRefresh}><Text style={styles.readAllText}>Retry</Text></Pressable>
+          </View> : undefined}
           keyExtractor={(item) => item[0]}
           renderItem={({ item }) => {
             const [section, data] = item;
@@ -284,16 +252,12 @@ const Notification = () => {
           onEndReached={onEndReach}
           onEndReachedThreshold={0.5}
           ListFooterComponent={
-            isFetchingNextPage && (
-              <View style={styles.loadingContainer}>
-                <ActivityIndicator size={"small"} color={"#2D67C6"} />
-              </View>
-            )
+            isFetchingNextPage ? <View style={styles.loadingContainer}><ActivityIndicator size="small" color="#2D67C6" /></View> : undefined
           }
           ListEmptyComponent={
             <>
               {isLoading && <LoadingCompo />}
-              {notifiData?.length === 0 && (
+              {!isLoading && !isError && notifiData?.length === 0 && (
                 <View style={styles.emptyContainer}>
                   <NoDataFound height={200} width={200} />
                   <CustomText style={styles.emptyText}>
@@ -319,6 +283,10 @@ const Notification = () => {
 };
 
 const styles = StyleSheet.create({
+  notificationActions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8, gap: 12 },
+  unreadLabel: { color: "#64748B", fontSize: 13 },
+  readAll: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, paddingHorizontal: 8 },
+  readAllText: { color: "#2D67C6", fontSize: 14, fontWeight: "600" },
   container: {
     flex: 1,
     backgroundColor: "#F8FAFC",

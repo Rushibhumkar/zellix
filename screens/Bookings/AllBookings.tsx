@@ -251,7 +251,7 @@ const AllBookings = () => {
     "Bookings",
     "viewDetails",
     user?.role,
-  );
+  ) || checkPermission(permission, "Bookings", "reviewQueue", user?.role);
   const canDeleteBooking = checkPermission(
     permission,
     "Bookings",
@@ -290,16 +290,6 @@ const AllBookings = () => {
             ? () => dispatch(setBookingQueryKey(null))
             : undefined
         }
-        onPressAdd={
-          canAddBooking
-            ? () => navigate("DeveloperInformation")
-            : () =>
-                setSnackBar({
-                  visible: true,
-                  text: "You are not authorized to add booking details.",
-                  error: true,
-                })
-        }
         onSelectLeadType={() => {
           modalBusinessStatus.openModal();
         }}
@@ -324,11 +314,6 @@ const AllBookings = () => {
             //           error: true,
             //         })
             // }
-            onPressToDelete={
-              canDeleteBooking && user?.role === roleEnum?.sup_admin
-                ? toggleModal
-                : undefined
-            }
             onPressToPin={
               selectedBookings?.length === 1
                 ? handleTogglePinSelectedBooking
@@ -382,7 +367,6 @@ const AllBookings = () => {
           contentContainerStyle={{ paddingBottom: 100 }}
           ListHeaderComponent={
             <>
-              <RevenueShareSettings canManage={checkPermission(permission, "Bookings", "update", user?.role)} />
               {loadError && <View style={{ margin: 12, padding: 16, gap: 12 }}>
                 <CustomText>Could not load bookings. Please try again.</CustomText>
                 <CustomBtn title="Retry" onPress={() => refetch()} />

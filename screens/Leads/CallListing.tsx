@@ -17,6 +17,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  Keyboard,
 } from "react-native";
 import Container from "../../myComponents/Container/Container";
 import Header from "../../components/Header";
@@ -24,6 +25,7 @@ import { Feather, MaterialIcons } from "@expo/vector-icons";
 import { color } from "../../const/color";
 import { useFormik } from "formik";
 import DropdownRNE from "../../myComponents/DropdownRNE/DropdownRNE";
+import LeadStatusDropdown from "./component/LeadStatusDropdown";
 import CustomInput from "../../myComponents/CustomInput/CustomInput";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import MobileInput from "../../myComponents/MobileInput/MobileInput";
@@ -41,7 +43,8 @@ import { addManualLeadSchema } from "../../utils/validation";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useSelector } from "react-redux";
 import { selectUser } from "../../redux/userSlice";
-import { useAppToast } from "../../components/AppToast";
+import { AppToastHost, useAppToast } from "../../components/AppToast";
+import type { AppToastHostHandle } from "../../components/AppToast";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   createCallLog,
@@ -85,6 +88,7 @@ import {
   getTrackedCallDurationSeconds,
   isIgnoredCallDuration,
   isShortCallDuration,
+  requiresPostCallStatus,
 } from "../../utils/callOutcome";
 
 const QUICK_NEGATIVE_STATUSES = [
@@ -179,6 +183,8 @@ const CallListing = () => {
   const appState = useRef(AppState.currentState);
   const [showLeadModal, setShowLeadModal] = useState(false);
   const leadSubmitInFlightRef = useRef(false);
+  const leadFormToast = useRef<AppToastHostHandle>(null);
+  const savedLeadId = useRef<string | undefined>(undefined);
   const [shortCallInfo, setShortCallInfo] = useState("");
   const [calledNumber, setCalledNumber] = useState("");
   const isCallingRef = useRef(false);
@@ -317,6 +323,8 @@ const CallListing = () => {
 
   const callDurationInSeconds = getTrackedCallDurationSeconds(callMeta);
   const isShortCall = isShortCallDuration(callDurationInSeconds);
+  const postCallStatusRequired = requiresPostCallStatus(callDurationInSeconds);
+  const canDismissLeadModal = canShowCancelBtn && !postCallStatusRequired;
 
   const filteredLeadStatus = inLeadStatus.filter((item) =>
     !isShortCall && leadType === "interested"
@@ -643,11 +651,13 @@ const CallListing = () => {
       Math.floor((finishedAt - initiatedAt) / 1000),
     );
 
+    isCallLogSentRef.current = false;
+    savedLeadId.current = undefined;
     setCallMeta({ initiatedAt, finishedAt });
     setCalledNumber(number);
     formik.setFieldValue("clientMobile", number);
 
-    if (isShortCallDuration(durationInSeconds)) {
+    if (isShortCallDuration(durationInSeconds) || requiresPostCallStatus(durationInSeconds)) {
       setLeadType("not_interested");
       formik.setFieldValue("leadType", "not_interested");
       formik.setFieldValue("status", "");
@@ -931,10 +941,10 @@ const CallListing = () => {
     console.log("statusAfterCall =>", statusAfterCall);
 
     // ✅ STOP duplicate calls
-    if (isCallLogSentRef.current) return;
+    if (isCallLogSentRef.current) return false;
 
     try {
-      if (!callMeta?.initiatedAt || !callMeta?.finishedAt) return;
+      if (!callMeta?.initiatedAt || !callMeta?.finishedAt) return true;
 
       const durationInSec = Math.floor(
         (callMeta.finishedAt - callMeta.initiatedAt) / 1000,
@@ -944,13 +954,15 @@ const CallListing = () => {
       if (isIgnoredCallDuration(durationInSec)) {
         setCallMeta(null);
         setShowLeadModal(false);
-        return;
+        return true;
       }
 
       if (durationInSec > DURATION_THRESHOLD_SEC) {
         setCallMeta(null);
-        return;
+        return true;
       }
+
+      if (requiresPostCallStatus(durationInSec) && !statusAfterCall) return false;
 
       // ✅ ye statuses hamesha "not_connected" force karenge, chahe duration/status kuch bhi ho
       const FORCE_NOT_CONNECTED_STATUSES = [
@@ -1036,17 +1048,20 @@ const CallListing = () => {
           queryKey: ["getMyCallLogs"],
         });
       } else {
-        toast.error(res?.message || "Failed to create call log");
+        throw new Error(res?.message || "Failed to create call log");
       }
 
       setCallMeta(null);
+      return true;
     } catch (err: any) {
+      isCallLogSentRef.current = false;
       myConsole("❌ RESPONSE DATA =>", err?.response?.data?.message);
       const errMsg =
         err?.response?.data?.message ||
         err?.message ||
         "Something went wrong while creating call log";
-      toast.error(errMsg);
+      toast.error(errMsg, {}, leadFormToast.current);
+      return false;
     }
   };
 
@@ -1080,6 +1095,11 @@ const CallListing = () => {
     validateOnBlur: true,
     validateOnChange: false,
     onSubmit: async (values) => {
+      if (postCallStatusRequired && !values.status) {
+        formik.setFieldError("status", "Select a status to finish logging this call.");
+        return;
+      }
+
       if (
         isShortCall &&
         (leadType === "interested" ||
@@ -1153,20 +1173,28 @@ const CallListing = () => {
         };
 
         try {
-          const record = await createCallingDataFromCall(callingDataPayload);
-          const callingDataId = record?.data?._id;
-
-          if (!record?.success) {
-            toast.error(record?.message || "Could not save Calling Data.");
-            return;
+          if (!savedLeadId.current) {
+            const record = await createCallingDataFromCall(callingDataPayload);
+            const callingDataId = record?.data?._id;
+            if (!record?.success) {
+              toast.error(record?.message || "Could not save Calling Data.", {}, leadFormToast.current);
+              return;
+            }
+            if (!callingDataId || record.data.type !== "calling_data") {
+              toast.error("Call could not be linked to a Calling Data record.", {}, leadFormToast.current);
+              return;
+            }
+            savedLeadId.current = callingDataId;
           }
-          if (!callingDataId || record.data.type !== "calling_data") {
-            toast.error("Call could not be linked to a Calling Data record.");
-            return;
-          }
 
-          await hitCreateCallLog(values.status, values.comment, callingDataId);
+          const logSaved = await hitCreateCallLog(
+            values.status,
+            values.comment,
+            savedLeadId.current,
+          );
+          if (!logSaved) return;
 
+          savedLeadId.current = undefined;
           setShowLeadModal(false);
           formik.resetForm();
           setTdForFUT({
@@ -1191,13 +1219,15 @@ const CallListing = () => {
             err?.response?.data?.message ||
               err?.message ||
               "Could not save Calling Data.",
+            {},
+            leadFormToast.current,
           );
 
           return;
         }
       }
 
-      await hitCreateCallLog(values.status, values.comment);
+      if (!(await hitCreateCallLog(values.status, values.comment))) return;
 
       setShowLeadModal(false);
       formik.resetForm();
@@ -1213,10 +1243,12 @@ const CallListing = () => {
   });
 
   const closeLeadModalAndOpenDialPad = async () => {
-    if (isClosingLeadModalRef.current || leadSubmitInFlightRef.current) return;
+    if (!canDismissLeadModal || isClosingLeadModalRef.current || leadSubmitInFlightRef.current) return;
     isClosingLeadModalRef.current = true;
 
     await hitCreateCallLog();
+    savedLeadId.current = undefined;
+    setCallMeta(null);
     setShowLeadModal(false);
     formik.resetForm();
     setTdForFUT({ date: null, time: null });
@@ -1285,7 +1317,9 @@ const CallListing = () => {
         <Header
           title={userId ? `${userName} Calls` : "Calls"}
           onBack={() => {
-            if (from === "reports") {
+            if (from === "notifications") {
+            goBack();
+          } else if (from === "reports") {
               navigate("ReportsListing");
             } else {
               navigate(routeLead.allLead);
@@ -1332,7 +1366,9 @@ const CallListing = () => {
       <Header
         title={userId ? `${userName} Calls` : "Calls"}
         onBack={() => {
-          if (from === "reports") {
+          if (from === "notifications") {
+            goBack();
+          } else if (from === "reports") {
             navigate("ReportsListing");
           } else {
             navigate(routeLead.allLead);
@@ -1847,7 +1883,14 @@ const CallListing = () => {
         </SafeAreaProvider>
       </Modal>
       {!userId && (
-        <Modal visible={showLeadModal} transparent animationType="slide">
+        <Modal
+          visible={showLeadModal}
+          transparent
+          animationType="slide"
+          onRequestClose={() => {
+            if (canDismissLeadModal) void closeLeadModalAndOpenDialPad();
+          }}
+        >
           <SafeAreaProvider
             style={{
               flex: 1,
@@ -1898,7 +1941,7 @@ const CallListing = () => {
                     >
                       Lead Details
                     </Text>
-                    {canShowCancelBtn && (
+                    {canDismissLeadModal && (
                       <TouchableOpacity
                         disabled={formik.isSubmitting}
                         onPress={closeLeadModalAndOpenDialPad}
@@ -1947,6 +1990,7 @@ const CallListing = () => {
                   )}
                   <ScrollView
                     showsVerticalScrollIndicator={false}
+                    pointerEvents={savedLeadId.current ? "none" : "auto"}
                     keyboardShouldPersistTaps="handled"
                     keyboardDismissMode="interactive"
                     style={{ flex: 1 }}
@@ -1955,7 +1999,7 @@ const CallListing = () => {
                     }}
                     nestedScrollEnabled
                   >
-                    {!canShowCancelBtn && (
+                    {!canDismissLeadModal && (
                       <View
                         style={{
                           flexDirection: "row",
@@ -1984,9 +2028,9 @@ const CallListing = () => {
                             fontWeight: "500",
                           }}
                         >
-                          Please update the lead status and submit before
-                          leaving this screen. Otherwise, this call will not be
-                          counted or logged.
+                          {savedLeadId.current
+                            ? "Lead saved. Tap Submit to retry saving the call log."
+                            : "Select and save a call outcome to finish logging this call."}
                         </Text>
                       </View>
                     )}
@@ -2170,12 +2214,9 @@ const CallListing = () => {
                     </TouchableOpacity>
 
                     {leadType === "interested" && (
-                      <DropdownRNE
+                      <LeadStatusDropdown
                         label="Lead Status *"
-                        placeholder="Select Status"
                         arrOfObj={filteredLeadStatus}
-                        keyValueGetOnSelect="_id"
-                        keyValueShowInBox="name"
                         initialValue={formik.values.status}
                         onChange={(v) => {
                           console.log("STATUS SELECTED =>", v);
@@ -2186,7 +2227,6 @@ const CallListing = () => {
                             formik.setFieldTouched("status", false);
                           }, 100);
                         }}
-                        mode="auto"
                         error={
                           formik.touched.status ? formik.errors.status : ""
                         }
@@ -2374,7 +2414,7 @@ const CallListing = () => {
                       backgroundColor: "#fff",
                     }}
                   >
-                    {canShowCancelBtn && (
+                    {canDismissLeadModal && (
                       <CustomBtn
                         title="Cancel"
                         disabled={formik.isSubmitting}
@@ -2397,6 +2437,7 @@ const CallListing = () => {
                         if (leadSubmitInFlightRef.current || isClosingLeadModalRef.current) return;
                         leadSubmitInFlightRef.current = true;
                         try {
+                          Keyboard.dismiss();
                           formik.setTouched({
                             clientName: true,
                             clientMobile: true,
@@ -2414,6 +2455,7 @@ const CallListing = () => {
               </KeyboardAvoidingView>
             </SafeAreaView>
           </SafeAreaProvider>
+          <AppToastHost ref={leadFormToast} />
         </Modal>
       )}
 

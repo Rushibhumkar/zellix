@@ -14,7 +14,7 @@ for (const role of ['agent', 'hr', 'office_admin', 'developer', undefined]) asse
 const fixture = () => ({ revision: 3, autoApprove: true, permissions: {
   checkIn: { days: 'everyday', phone: true, biometric: true }, checkOut: { days: 'everyday', phone: true, biometric: true },
   visitIn: { days: 'weekends', phone: true, biometric: false }, visitOut: { days: 'weekends', phone: true, biometric: false },
-  requireOfficeGeofence: true, requireVisitGeofence: true, requireVisitOutRemarks: false, allowEndWorkdayWithVisitOut: true,
+  officeLatitude: 25.2, officeLongitude: 55.3, requireOfficeGeofence: true, requireVisitGeofence: true, requireVisitOutRemarks: false, allowEndWorkdayWithVisitOut: true,
 } });
 let hooks = [], cursor = 0, pendingEffects = [], dependencies = [], role = 'sup_admin', gets = 0, saves = [], back = 0, rejectSave = false, blocker;
 const React = {
@@ -69,10 +69,17 @@ async function open(nextRole = 'sup_admin') {
   days.props.onPress(); tree = render();
   all(tree, 'Switch').find(node => node.props.accessibilityLabel === 'Check In: allow phone').props.onValueChange(false);
   tree = render();
+  const latitudeInput = all(tree, 'TextInput').find(node => node.props.accessibilityLabel === 'Office latitude');
+  assert.equal(latitudeInput.props.value, '25.2');
+  latitudeInput.props.onChangeText('91'); tree = render();
+  assert.equal(button(tree, 'Save permissions').props.disabled, true);
+  all(tree, 'TextInput').find(node => node.props.accessibilityLabel === 'Office latitude').props.onChangeText('-33.8688');
+  all(tree, 'TextInput').find(node => node.props.accessibilityLabel === 'Office longitude').props.onChangeText('151.2093'); tree = render();
   assert.equal(saves.length, 0);
   const first = button(tree, 'Save permissions').props.onPress();
   let prevented = false; blocker({ preventDefault() { prevented = true; } }); assert.equal(prevented, true);
   await button(tree, 'Save permissions').props.onPress(); await first;
+  assert.equal(saves[0].permissions.officeLatitude, -33.8688); assert.equal(saves[0].permissions.officeLongitude, 151.2093);
   assert.equal(saves.length, 1); assert.equal(saves[0].revision, 3);
   assert.equal(saves[0].permissions.officeRadiusMeters, 250); assert.equal(saves[0].permissions.visitRadiusMeters, 400);
   assert.equal(saves[0].permissions.visitIn.days, 'weekdays'); assert.equal(saves[0].permissions.checkIn.phone, false); assert.equal(back, 1);

@@ -1,4 +1,5 @@
 import {
+  Alert,
   ActivityIndicator,
   FlatList,
   RefreshControl,
@@ -12,16 +13,21 @@ import ContainerHRM from "../../myComponentsHRM/ContainerHRM/ContainerHRM";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import { color } from "../../const/color";
 import { useGetNotificationHrm } from "../../hooks/useGetQuerryHRM";
-import { myConsole } from "../../hooks/useConsole";
 import LoadingCompo from "../../myComponentsHRM/LoadingCompo/LoadingCompo";
 import NoDataFound from "../../myComponents/NoDataFound/NoDataFound";
 import { useNavigation } from "@react-navigation/native";
-import { routeAttendance, routeLeave, routeUser } from "../../utils/routesHRM";
+import { notificationTarget, openNotificationTarget } from "../../utils/notificationNavigation";
+import { useSelector } from "react-redux";
+import { selectUser } from "../../redux/userSlice";
+import { useGetUserPermission } from "../../services/rootApi/permissionApi";
+import { checkPermission } from "../../utils/commonFunctions";
 import moment from "moment";
 import { MaterialIcons } from "@expo/vector-icons";
 
 const NotificationHRM = () => {
-  const { navigate } = useNavigation();
+  const navigation = useNavigation<any>();
+  const { user } = useSelector(selectUser);
+  const { data: permission = {} } = useGetUserPermission(user?._id);
   const {
     data,
     isLoading,
@@ -69,36 +75,17 @@ const NotificationHRM = () => {
     setRefreshing(false);
   };
 
-  const handleNotificationSeen = async (item) => {
-    myConsole("item", item);
-    try {
-      if (!item?.seen) {
-        // await getNotificationSeenById(user?._id, item?._id);
-        // refetch();
-      }
-      if (item?.type === "leave") {
-        navigate(routeLeave?.AllLeaveStack, {
-          screen: routeLeave?.LeaveDetail,
-          initial: false,
-          params: { item: { ...item, from: "nav" } },
-        });
-      } else if (item?.type === "user") {
-        navigate(routeUser?.AllUsersHRMStack, {
-          screen: routeUser?.UserDetailHRM,
-          initial: false,
-          params: { item: { ...item, from: "nav" } },
-        });
-      } else if (item?.type === "attendance") {
-        navigate(routeAttendance?.AttendanceStack, {
-          screen: routeAttendance?.AttendanceDetail,
-          initial: false,
-          params: { item: { ...item, from: "nav" } },
-        });
-      }
-      // getNotification();
-    } catch (err) {
-      console.log("err", err);
+  const handleNotificationSeen = (item) => {
+    const target = notificationTarget(item);
+    if (!target) {
+      Alert.alert("Notification", item.message || "No linked screen is available for this notification.");
+      return;
     }
+    if ((target.module === "Users" && user?.role === "agent") || !checkPermission(permission, target.module, "sidebar", user?.role)) {
+      Alert.alert("Access Denied", "You don't have access to this notification's details.");
+      return;
+    }
+    openNotificationTarget(navigation, target);
   };
   return (
     <ContainerHRM

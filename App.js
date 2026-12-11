@@ -1,3 +1,4 @@
+import { queueLeadClaimReminder } from "./utils/leadClaimReminderNotification";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { queueMeetingNotification } from "./utils/meetingNotification";
 import * as Device from "expo-device";
@@ -78,7 +79,18 @@ export default function App() {
         console.log("Notification CLICK RESPONSE:", response);
 
         const notData = response?.notification?.request?.content?.data;
-        if (queueMeetingNotification(notData)) { void Notifications.clearLastNotificationResponseAsync().catch(() => {}); return; }
+        if (queueLeadClaimReminder(notData)) {
+          void Notifications.clearLastNotificationResponseAsync().catch(
+            () => {},
+          );
+          return;
+        }
+        if (queueMeetingNotification(notData)) {
+          void Notifications.clearLastNotificationResponseAsync().catch(
+            () => {},
+          );
+          return;
+        }
 
         console.log("📦 CLICK DATA:", notData);
 
@@ -98,7 +110,18 @@ export default function App() {
 
       if (response) {
         const notData = response?.notification?.request?.content?.data;
-        if (queueMeetingNotification(notData)) { void Notifications.clearLastNotificationResponseAsync().catch(() => {}); return; }
+        if (queueLeadClaimReminder(notData)) {
+          void Notifications.clearLastNotificationResponseAsync().catch(
+            () => {},
+          );
+          return;
+        }
+        if (queueMeetingNotification(notData)) {
+          void Notifications.clearLastNotificationResponseAsync().catch(
+            () => {},
+          );
+          return;
+        }
 
         console.log("🔥 INITIAL CLICK:", notData);
 

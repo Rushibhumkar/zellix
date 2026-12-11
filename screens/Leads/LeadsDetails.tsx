@@ -14,6 +14,7 @@ import { useAndroidCallModalReady } from "../../hooks/useAndroidCallModalReady";
 import {
   ActivityIndicator,
   Keyboard,
+  Pressable,
   RefreshControl,
   ScrollView,
   Text,
@@ -36,11 +37,12 @@ import useModal from "../../hooks/useModal";
 import { useLeadHistory } from "../../hooks/useLeadHistory";
 import { getSubmissionProject } from "../../utils/leadSubmissionProject";
 import Container from "../../myComponents/Container/Container";
+import DetailsLoading from "../../components/DetailsLoading";
 import CustomBtn from "../../myComponents/CustomBtn/CustomBtn";
 import CustomInput from "../../myComponents/CustomInput/CustomInput";
 import CustomModelMessage from "../../myComponents/CustomModelMessage";
 import CustomText from "../../myComponents/CustomText/CustomText";
-import DropdownRNE from "../../myComponents/DropdownRNE/DropdownRNE";
+import LeadStatusDropdown from "./component/LeadStatusDropdown";
 import MainTitle from "../../myComponents/MainTitle/MainTitle";
 import RowItem from "../../myComponents/RowItem/RowItem";
 import { selectUser, setCallDetect } from "../../redux/userSlice";
@@ -63,6 +65,7 @@ import {
   getTrackedCallDurationSeconds,
   isIgnoredCallDuration,
   isShortCallDuration,
+  requiresPostCallStatus,
 } from "../../utils/callOutcome";
 import { queryKeyCRM } from "../../utils/queryKeys";
 import { routeLead, routeMeeting } from "../../utils/routes";
@@ -291,7 +294,7 @@ const LeadsDetails = () => {
   const {
     data: detail,
     isLoading: isLoadingQuery,
-    isFetching,
+    isRefetching,
     isError: isLeadDetailError,
     error: leadDetailError,
     refetch: refetchLeadDetail,
@@ -313,20 +316,37 @@ const LeadsDetails = () => {
     !notesHistory.items.some((note) => note._id === focusedNote._id)
       ? [focusedNote, ...notesHistory.items]
       : notesHistory.items;
-  const historyFooter = (history: ReturnType<typeof useLeadHistory>) => (
-    <View style={{ paddingVertical: 12, alignItems: "center" }}>
-      {history.isPending || history.isFetchingNextPage ? (
-        <ActivityIndicator color="#2E67BE" />
-      ) : history.isError ? (
-        <CustomBtn
-          title="Retry loading history"
-          onPress={() => history.refetch()}
-        />
-      ) : history.hasNextPage ? (
-        <CustomBtn title="Load more" onPress={() => history.fetchNextPage()} />
-      ) : null}
-    </View>
-  );
+  const renderNotesFooter = () => {
+    if (notesHistory.isPending || notesHistory.isFetchingNextPage) {
+      return (
+        <View style={{ padding: 14 }}>
+          <ActivityIndicator color="#2E67BE" accessibilityLabel="Loading notes" />
+        </View>
+      );
+    }
+    if (!notesHistory.isError && !notesHistory.hasNextPage) return null;
+
+    const retry = notesHistory.isError;
+    const loadNextPage = !retry || notesHistory.isFetchNextPageError;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        disabled={notesHistory.isFetching}
+        onPress={() => {
+          if (loadNextPage) {
+            void notesHistory.fetchNextPage({ cancelRefetch: false });
+          } else {
+            void notesHistory.refetch();
+          }
+        }}
+        style={{ padding: 14 }}
+      >
+        <CustomText style={{ color: retry ? "#B91C1C" : "#2E67BE", textAlign: "center" }}>
+          {retry ? "Unable to load notes. Tap to retry." : "Load more"}
+        </CustomText>
+      </Pressable>
+    );
+  };
 
   const { data: appSettingsData } = useQuery({
     queryKey: ["getAppSettings"],
@@ -371,6 +391,8 @@ const LeadsDetails = () => {
   const callDurationInSeconds = getTrackedCallDurationSeconds(callMeta);
   const isShortCallFromCall =
     isStatusPopupFromCall && isShortCallDuration(callDurationInSeconds);
+  const postCallStatusRequired =
+    isStatusPopupFromCall && requiresPostCallStatus(callDurationInSeconds);
 
   useEffect(() => {
     if (showChangeStatusPopup) return;
@@ -626,6 +648,9 @@ const LeadsDetails = () => {
     // normal flow — set callMeta and show change status popup
     setIsStatusPopupFromCall(true);
     setCallMeta({ initiatedAt, finishedAt: endTime });
+    if (requiresPostCallStatus(diffSec)) {
+      setFields((prev) => ({ ...prev, status: "", statusInfo: "" }));
+    }
     setShowChangeStatusPopup(true);
   };
 
@@ -643,6 +668,9 @@ const LeadsDetails = () => {
     pendingResumeRef.current = null;
     setIsStatusPopupFromCall(true);
     setCallMeta({ initiatedAt, finishedAt: adjustedFinishedAt });
+    if (requiresPostCallStatus(getTrackedCallDurationSeconds({ initiatedAt, finishedAt: adjustedFinishedAt }))) {
+      setFields((prev) => ({ ...prev, status: "", statusInfo: "" }));
+    }
     setShowChangeStatusPopup(true);
   };
 
@@ -1012,6 +1040,8 @@ const LeadsDetails = () => {
         });
         return;
       }
+      if (requiresPostCallStatus(durationInSec) && !statusAfterCall) return;
+
       let callType: "not_connected" | "positive" | "negative" | "connected" =
         "connected";
 
@@ -1459,7 +1489,7 @@ const LeadsDetails = () => {
 
   // && / || preserve operand values: an empty short-call status otherwise
   // reaches Android accessibilityState.disabled as "" and crashes Fabric.
-  const isSubmitDisabled = Boolean(
+  const isSubmitDisabled = (postCallStatusRequired && !fields.status) || Boolean(
     selectLeadType !== "calling_data" &&
     ((fields?.status &&
       NOTE_REQUIRED_STATUSES.includes(fields.status) &&
@@ -1482,6 +1512,7 @@ const LeadsDetails = () => {
   pendingCallOnUnmount.current = () => {
     if (
       !statusSubmissionBusy.current &&
+      (!postCallStatusRequired || statusSaveProgress.current.statusSaved) &&
       callMeta?.initiatedAt &&
       callMeta?.finishedAt
     ) {
@@ -1519,22 +1550,32 @@ const LeadsDetails = () => {
   const handleLeadDetailsBack = () => {
     if (from === "reminders") {
       navigation.navigate("Reminders", { remindersActiveTab });
-    } else if (from === "callLogs") {
+    } else if (from === "callLogs" || from === "notifications") {
       navigation.goBack();
     } else {
       navigate(routeLead.allLead, { tabType: selectLeadType ?? detail?.type });
     }
   };
 
+  if (isLoadingQuery) {
+    const isCallingData = selectLeadType === "calling_data";
+    return (
+      <Container>
+        <Header title={isCallingData ? "Calling Data Info" : "Lead Details"} onBack={handleLeadDetailsBack} />
+        <DetailsLoading label={isCallingData ? "Loading calling data" : "Loading lead details"} />
+      </Container>
+    );
+  }
+
   const leadDetailErrorStatus = (leadDetailError as any)?.response?.status;
   const leadDetailUnavailable =
-    !isLoadingQuery && (isLeadDetailError || !detail?._id);
+    !detail?._id || isLeadDetailError && [403, 404].includes(leadDetailErrorStatus);
 
   if (leadDetailUnavailable) {
     const unavailableMessage =
       leadDetailErrorStatus === 403
         ? "You do not have permission to view this lead."
-        : leadDetailErrorStatus === 404 || !detail?._id
+        : leadDetailErrorStatus === 404 || !isLeadDetailError
           ? "Lead details were not found."
           : "Unable to load lead details. Please try again.";
 
@@ -1803,8 +1844,9 @@ const LeadsDetails = () => {
               visible={showChangeStatusPopup}
               overlay={<AppToastHost ref={statusToastHost} />}
               onClose={
-                // ✅ canShowCancelBtn sirf call ke baad apply hoga
-                statusLoading || (isStatusPopupFromCall && !canShowCancelBtn)
+                statusLoading ||
+                postCallStatusRequired ||
+                (isStatusPopupFromCall && !canShowCancelBtn)
                   ? undefined
                   : () => {
                       setShowChangeStatusPopup(false);
@@ -1817,12 +1859,19 @@ const LeadsDetails = () => {
                     }
               }
               minHeight={"55%"}
+              scrollableContent
             >
-              <View
-                style={styles.modalContent}
+              <ScrollView
+                style={{ flexShrink: 1 }} contentContainerStyle={styles.modalContent}
+                keyboardShouldPersistTaps="handled" nestedScrollEnabled
                 pointerEvents={statusLoading ? "none" : "auto"}
               >
                 <CustomText style={styles.title}>Change Status</CustomText>
+                {postCallStatusRequired && (
+                  <CustomText style={{ color: "#475569", marginBottom: 12 }}>
+                    Select and save a status to finish logging this call.
+                  </CustomText>
+                )}
 
                 {/* <TouchableOpacity
                 style={{
@@ -1839,14 +1888,10 @@ const LeadsDetails = () => {
                 <AntDesign name="close" size={22} color={color.mainTxtColor} />
               </TouchableOpacity> */}
 
-                <DropdownRNE
-                  placeholder="Select Status"
+                <LeadStatusDropdown
                   arrOfObj={filteredLeadStatus}
-                  keyValueGetOnSelect="_id"
-                  keyValueShowInBox="name"
                   initialValue={fields?.status}
                   onChange={(v) => onChange("status", v)}
-                  mode="auto"
                   dropdownStyle={{ height: 45 }}
                   disabledItems={["claimed", "assign", "re_assigned"]}
                 />
@@ -2007,7 +2052,7 @@ const LeadsDetails = () => {
                     </CustomText>
                   )}
                 </TouchableOpacity>
-              </View>
+              </ScrollView>
             </ModalWithBlur>
           )}
 
@@ -2018,18 +2063,12 @@ const LeadsDetails = () => {
             }}
             refreshControl={
               <RefreshControl
-                refreshing={isFetching}
-                onRefresh={refetchLeadDetail}
+                refreshing={isRefetching}
+                onRefresh={() => refetchLeadDetail({ cancelRefetch: false })}
               />
             }
           >
             <View style={{ paddingBottom: 150 }}>
-              {isLoadingQuery && (
-                <ActivityIndicator
-                  style={{ marginVertical: 10 }}
-                  color={color.mainTxtColor}
-                />
-              )}
               {/* -------------------- CARD 1 -------------------- */}
               {detail && (
                 <View
@@ -2338,22 +2377,11 @@ const LeadsDetails = () => {
                           // },
                         ]}
                       >
-                        <Text
-                          style={{
-                            fontSize: 13,
-                            fontWeight: "600",
-                            color: "#475569",
-                            marginBottom: 8,
-                          }}
-                        >
-                          {getSubmissionProject(detail, item)}
-                        </Text>
-                        {!!(
-                          item?.createdAt ||
-                          item?.submittedAt ||
-                          detail?.createdAt
-                        ) && (
-                          <View style={styles.questionDateContainer}>
+                        <View style={styles.questionGroupHeading}>
+                          <Text style={styles.questionProjectTitle}>
+                            {parentIndex + 1}. {getSubmissionProject(detail, item)}
+                          </Text>
+                          {!!(item?.submittedAt || item?.createdAt || detail?.createdAt) && (
                             <Text style={styles.questionDateText}>
                               {moment(
                                 item?.submittedAt ||
@@ -2361,10 +2389,8 @@ const LeadsDetails = () => {
                                   detail?.createdAt,
                               ).format("DD MMM YYYY, hh:mm A")}
                             </Text>
-
-                            <View style={styles.dateUnderline} />
-                          </View>
-                        )}
+                          )}
+                        </View>
                         {(Array.isArray(item?.questions)
                           ? item.questions.map((q) => [
                               q?.label || q?.key,
@@ -2500,7 +2526,7 @@ const LeadsDetails = () => {
                 navigation.navigate("Reminders", {
                   remindersActiveTab,
                 });
-              } else if (from === "callLogs") {
+              } else if (from === "callLogs" || from === "notifications") {
                 navigation.goBack();
               } else {
                 navigate(routeLead.allLead, {
@@ -2516,12 +2542,11 @@ const LeadsDetails = () => {
             contentContainerStyle={{ paddingBottom: 100 }}
             refreshControl={
               <RefreshControl
-                refreshing={isFetching}
-                onRefresh={refetchLeadDetail}
+                refreshing={isRefetching && !notesHistory.isPending && !notesHistory.isFetchingNextPage}
+                onRefresh={() => refetchLeadDetail({ cancelRefetch: false })}
               />
             }
           >
-            {historyFooter(notesHistory)}
             {((!notesHistory.isPending && !notesHistory.isError) ||
               noteItems.length > 0) && (
               <NotesCard
@@ -2538,6 +2563,7 @@ const LeadsDetails = () => {
                 isLoadingDelete={isLoadingDelete}
               />
             )}
+            {renderNotesFooter()}
           </ScrollView>
           <TouchableOpacity
             onPress={() => {
@@ -2581,7 +2607,7 @@ const LeadsDetails = () => {
               navigation.navigate("Reminders", {
                 remindersActiveTab,
               });
-            } else if (from === "callLogs") {
+            } else if (from === "callLogs" || from === "notifications") {
               navigation.goBack();
             } else {
               navigate(routeLead.allLead, {
@@ -3095,23 +3121,25 @@ const styles = StyleSheet.create({
     // borderColor: "#E9EEF5",
   },
 
-  questionDateContainer: {
-    // backgroundColor: "#2E67BE15",
-    alignSelf: "flex-start",
-    // paddingHorizontal: 14,
-    // borderRadius: 30,
-    // paddingVertical: 5,
-    // marginBottom: 10,
+  questionGroupHeading: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 8,
+    marginBottom: 8,
+  },
+  questionProjectTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#1E3A5F",
   },
 
   questionDateText: {
     color: "#2E67BE",
     fontWeight: "700",
     fontSize: 12,
-  },
-  dateUnderline: {
-    borderBottomWidth: 0.8,
-    borderBottomColor: "#64748B",
+    maxWidth: "48%",
+    textAlign: "right",
   },
 
   duplicateCard: {

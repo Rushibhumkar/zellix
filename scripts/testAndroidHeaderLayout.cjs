@@ -23,6 +23,7 @@ const imports = {
   '@expo/vector-icons': Object.fromEntries(['AntDesign', 'Feather', 'FontAwesome', 'MaterialIcons'].map(name => [name, name])),
   './Dashboard/MenuModal': { __esModule: true, default: 'MenuModal' },
   'react-redux': { useDispatch: () => () => {}, useSelector: () => ({ user: {} }) },
+  '../hooks/useGetQuerryHRM': { useGetNotificationInCRM: () => ({ unreadCount: 0 }) },
   '../redux/userSlice': { selectUser() {} },
   '../services/authApi/auth': { logOut() {} },
   '../hooks/useAsyncStorage': { removeItemValue() {} },

@@ -17,7 +17,6 @@ import {
 } from "../../utils/meetingLifecycle";
 import * as MailComposer from "expo-mail-composer";
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   RefreshControl,
@@ -28,6 +27,7 @@ import {
   View,
 } from "react-native";
 import Header from "../../components/Header";
+import DetailsLoading from "../../components/DetailsLoading";
 import { Formik } from "formik";
 import { AntDesign, Feather, Ionicons } from "@expo/vector-icons";
 import Container from "../../myComponents/Container/Container";
@@ -172,7 +172,7 @@ const MeetingDetails = () => {
     data: detail,
     isLoading: isLoadingQuery,
     refetch,
-    isFetching,
+    isRefetching,
     error: detailError,
   } = useGetMeetingById(id);
   const actions = meetingActions(detailError ? null : detail, now);
@@ -182,7 +182,7 @@ const MeetingDetails = () => {
     actions.closed,
   );
   useEffect(() => {
-    if (isFocused) void refetch();
+    if (isFocused && id) void refetch({ cancelRefetch: false });
   }, [isFocused, id]);
 
   // myConsole("meededetailll", detail);
@@ -223,6 +223,7 @@ const MeetingDetails = () => {
   const [isMailAvail, setIsMailAvail] = useState(false);
   const [showActionsMenu, setShowActionsMenu] = useState(false);
   const [tempFollowUpId, setTempFollowUpId] = useState("");
+  const responsiblePerson = latestMeetingEntry(detail)?.responsibleUserId || detail?.responsibleUserId;
   const isMeetingEdit = actions.edit;
 
   const handleConvertToBooking = () => {
@@ -305,6 +306,15 @@ const MeetingDetails = () => {
     .filter(Boolean)
     .join(", ");
 
+  if (isLoadingQuery) {
+    return (
+      <Container>
+        <Header title="Meeting Details" />
+        <DetailsLoading label="Loading meeting details" />
+      </Container>
+    );
+  }
+
   return (
     <>
       <Header
@@ -340,17 +350,6 @@ const MeetingDetails = () => {
                 {/* Change Status */}
                 {user?._id === detail?.createdBy?._id && (
                   <>
-                    <TouchableOpacity
-                      style={styles.actionItem}
-                      onPress={() => {
-                        setShowActionsMenu(false);
-                        handleConvertToBooking();
-                      }}
-                    >
-                      <CustomText style={styles.actionTextItem}>
-                        Convert to Booking
-                      </CustomText>
-                    </TouchableOpacity>
                     {/* Reschedule Meeting */}
                     <TouchableOpacity
                       style={[styles.actionItem, { borderBottomWidth: 0 }]}
@@ -376,13 +375,10 @@ const MeetingDetails = () => {
           style={{ padding: 12 }}
           contentContainerStyle={{ paddingBottom: 120 }}
           refreshControl={
-            <RefreshControl refreshing={isFetching} onRefresh={refetch} />
+            <RefreshControl refreshing={isRefetching} onRefresh={() => refetch({ cancelRefetch: false })} />
           }
         >
           <View>
-            {isFetching && (
-              <ActivityIndicator size="small" style={{ marginVertical: 10 }} />
-            )}
             {detail &&
               (!detail.responsibleUserId ||
                 detail.lifecycleVersion !== 2 ||
@@ -425,7 +421,7 @@ const MeetingDetails = () => {
                 </Pressable>
               </View>
             )}
-            {detail?.responsibleUserId && (
+            {responsiblePerson && (
               <View
                 style={{
                   padding: 14,
@@ -438,8 +434,8 @@ const MeetingDetails = () => {
                 <CustomText color="#64748B">Responsible person</CustomText>
                 <CustomText fontWeight="600" color="#2E67BE">
                   {[
-                    detail.responsibleUserId.name,
-                    detail.responsibleUserId.lastName,
+                    responsiblePerson.name,
+                    responsiblePerson.lastName,
                   ]
                     .filter(Boolean)
                     .join(" ")}
@@ -447,6 +443,7 @@ const MeetingDetails = () => {
               </View>
             )}
 
+            {detail && <>
             <View style={styles.clientCard}>
               {/* Top Row */}
               <View style={styles.clientHeader}>
@@ -641,6 +638,7 @@ const MeetingDetails = () => {
                 </CustomText>
               </View>
             </View>
+            </>}
 
             {[...(detail?.meetings || [])].sort((a, b) => Number(String(b._id) === params?.entryId) - Number(String(a._id) === params?.entryId)).map((el) => {
               const index = detail.meetings.findIndex((entry) => String(entry._id) === String(el._id));

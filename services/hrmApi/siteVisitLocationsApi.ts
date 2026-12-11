@@ -2,7 +2,7 @@ import { axiosInstance } from "../authApi/axiosInstance";
 
 const endpoint = "/api/hrms/att/site-visit-locations";
 
-export type SiteVisitLocation = { _id: string; name: string; developerName?: string; displayName?: string; kind?: "office" | "salesCenter" };
+export type SiteVisitLocation = { _id: string; name: string; developerName?: string; displayName?: string; lat?: number; lng?: number; radiusMeters?: number; requireGeofence?: boolean; maxAccuracyMeters?: number; kind?: "office" | "salesCenter" };
 export async function getAttendancePunchLocations(action: "CHECK_IN" | "VISIT_IN", signal?: AbortSignal): Promise<SiteVisitLocation[]> {
   const { data } = await axiosInstance.get<{ data: SiteVisitLocation[] }>("/api/hrms/att/punch-locations", { params: { action }, signal });
   if (!Array.isArray(data?.data)) throw new Error("Invalid attendance locations response.");

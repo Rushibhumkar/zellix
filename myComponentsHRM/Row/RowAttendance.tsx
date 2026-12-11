@@ -1,5 +1,6 @@
 import { attendanceUserName, attendanceSummary, attendanceProgressLabel, AttendanceDisplaySummary, formatAttendanceDuration, attendanceSourceIcon, attendanceSourceLabel } from "../../utils/attendanceDisplay";
 import {
+  ScrollView,
   StyleProp,
   StyleSheet,
   TouchableOpacity,
@@ -64,68 +65,82 @@ const RowAttendance = ({ containerStyle, onPress, item, action, personal }: TRow
   return (
     <SlideFadeIn>
       <View style={[styles.card, containerStyle]}>
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={onPress}
-        style={styles.cardContent}
-      >
-        {/* ROW 1 */}
-        <View style={[styles.topRow, action ? styles.topRowWithAction : undefined]}>
-          {personal ? (
-            <View style={styles.leftSection}>
-              <View style={styles.avatar}>
-                <Feather name="calendar" size={17} color="#2D67C6" />
-              </View>
-              <CustomText style={styles.userName}>{dateLabel}</CustomText>
-            </View>
-          ) : <View style={styles.leftSection}>
+      <View style={styles.cardContent}>
+        <TouchableOpacity activeOpacity={0.85} onPress={onPress}>
+        <View style={styles.topRow}>
+          <View style={styles.leftSection}>
             <View style={styles.avatar}>
-              <CustomText style={styles.avatarText}>
-                {item?.name?.charAt(0)?.toUpperCase()}
-              </CustomText>
+              {personal ? (
+                <Feather name="calendar" size={15} color="#2D67C6" />
+              ) : (
+                <CustomText style={styles.avatarText}>
+                  {attendanceUserName(item)?.charAt(0)?.toUpperCase()}
+                </CustomText>
+              )}
             </View>
-
-            <View style={{ flex: 1 }}>
-              <CustomText numberOfLines={1} style={styles.userName}>
-                {attendanceUserName(item)}
+            <View style={styles.identityDetails}>
+              <CustomText style={styles.userName}>
+                {personal ? dateLabel : attendanceUserName(item)}
               </CustomText>
-
-            </View>
-          </View>}
-
-          <View style={[styles.rightDetails, action ? styles.rightDetailsWithAction : undefined]}>
-            {!personal && <View style={[styles.dateInline, action ? styles.centeredDate : undefined]}>
-              <Feather name="calendar" size={10} color="#64748B" />
-
-              <CustomText style={styles.dateText}>
-                {dateLabel}
-              </CustomText>
-            </View>}
-            <View style={[styles.badgeRow, action && styles.centeredStatus]}>
-              {typeof item.visitCount === "number" && item.visitCount > 0 && (
-                <View style={[styles.statusBadge, styles.visitBadge]}>
-                  <CustomText style={[styles.statusText, styles.visitBadgeText]}>
-                    {item.visitCount} {item.visitCount === 1 ? "visit" : "visits"}
-                  </CustomText>
-                </View>
-              )}
-              <View style={[styles.statusBadge, { backgroundColor: statusTint + "18" }]}>
-                <CustomText style={[styles.statusText, { color: statusTint }]}>{statusText}</CustomText>
-              </View>
-              {item.status === "present" && (item.lateMinutes ?? 0) > 0 && (
-                <View style={[styles.statusBadge, { backgroundColor: "#FEF3C7" }]}>
-                  <CustomText style={[styles.statusText, { color: "#92400E" }]}>Late · {formatAttendanceDuration(item.lateMinutes)}</CustomText>
-                </View>
-              )}
-              {needsReview && (
-                <View style={[styles.statusBadge, { backgroundColor: "#FEF3C7" }]}>
-                  <CustomText style={[styles.statusText, { color: "#92400E" }]}>Needs Review</CustomText>
-                </View>
-              )}
             </View>
           </View>
+          {!personal && (
+            <View style={styles.dateInline}>
+              <Feather name="calendar" size={10} color="#64748B" />
+              <CustomText style={styles.dateText}>{dateLabel}</CustomText>
+            </View>
+          )}
         </View>
+        </TouchableOpacity>
 
+        <ScrollView
+          horizontal
+          nestedScrollEnabled
+          directionalLockEnabled
+          alwaysBounceVertical={false}
+          alwaysBounceHorizontal={false}
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.badgeScroller}
+          contentContainerStyle={styles.badgeRow}
+        >
+          {typeof item.visitCount === "number" && item.visitCount > 0 && (
+            <View style={[styles.statusBadge, styles.visitBadge]}>
+              <CustomText style={[styles.statusText, styles.visitBadgeText]}>
+                {item.visitCount} {item.visitCount === 1 ? "visit" : "visits"}
+              </CustomText>
+            </View>
+          )}
+          <View style={[styles.statusBadge, { backgroundColor: statusTint + "18" }]}>
+            <CustomText style={[styles.statusText, { color: statusTint }]}>{statusText}</CustomText>
+          </View>
+          {item.status === "present" && (item.lateMinutes ?? 0) > 0 && (
+            <View style={[styles.statusBadge, { backgroundColor: "#FEF3C7" }]}>
+              <CustomText style={[styles.statusText, { color: "#92400E" }]}>Late · {formatAttendanceDuration(item.lateMinutes)}</CustomText>
+            </View>
+          )}
+          {needsReview && (
+            <View style={[styles.statusBadge, { backgroundColor: "#FEF3C7" }]}>
+              <CustomText style={[styles.statusText, { color: "#92400E" }]}>Needs Review</CustomText>
+            </View>
+          )}
+          {summary.checkOutDerived && (
+            <View style={[styles.statusBadge, { backgroundColor: "#FEF3C7" }]}>
+              <CustomText style={[styles.statusText, { color: "#92400E" }]}>
+                {summary.checkOutExplanation || "Last Visit Out used as checkout"}
+              </CustomText>
+            </View>
+          )}
+          {item.issue && (
+            <View style={[styles.statusBadge, { backgroundColor: item.resolve ? "#DCFCE7" : "#FEE2E2" }]}>
+              <CustomText style={[styles.statusText, { color: item.resolve ? "#15803D" : "#B91C1C" }]}>
+                {item.resolve ? "Issue resolved" : "Issue open"}
+              </CustomText>
+            </View>
+          )}
+        </ScrollView>
+
+        <TouchableOpacity activeOpacity={0.85} onPress={onPress}>
         <View style={styles.middleRow}>
           {([
             ["log-in", "Check In", summary.checkInAt, summary.checkInSource],
@@ -146,14 +161,8 @@ const RowAttendance = ({ containerStyle, onPress, item, action, personal }: TRow
           ))}
         </View>
         {progressLabel && <CustomText style={{ color: "#245AA9", fontSize: 11 }}>{progressLabel}</CustomText>}
-        {summary.state === "needs_review" && <CustomText style={{ color: "#92400E", fontSize: 11 }}>Needs review</CustomText>}
-        {summary.checkOutDerived && <CustomText style={{ color: "#92400E", fontSize: 11 }}>{summary.checkOutExplanation || "Last Visit Out used as checkout"}</CustomText>}
-        {item.issue && (
-          <CustomText style={[styles.issueText, { color: item.resolve ? "#15803D" : "#B91C1C" }]}>
-            {item.resolve ? "Issue resolved" : "Issue open"}
-          </CustomText>
-        )}
-      </TouchableOpacity>
+        </TouchableOpacity>
+      </View>
       {action && <View style={styles.actionCorner}>{action}</View>}
       </View>
     </SlideFadeIn>
@@ -174,43 +183,41 @@ const styles = StyleSheet.create({
 
   cardContent: { padding: 10 },
   actionCorner: {
-    position: "absolute",
-    top: 10,
-    right: 10,
-    zIndex: 1,
+    alignSelf: "flex-end",
+    marginHorizontal: 10,
+    marginBottom: 10,
   },
-  rightDetails: {
-    minWidth: 100,
-    marginLeft: 10,
-    alignItems: "flex-end",
-    gap: 6,
+  identityDetails: { flex: 1, minWidth: 0, gap: 4 },
+  badgeScroller: { marginTop: 8, width: "100%", flexGrow: 0 },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "nowrap",
+    alignItems: "center",
+    gap: 4,
+    paddingRight: 2,
+    paddingBottom: 6,
   },
-  rightDetailsWithAction: { alignItems: "center", alignSelf: "center", marginLeft: 8 },
-  topRowWithAction: { paddingRight: 100, minHeight: 44 },
-  centeredDate: { justifyContent: "center" },
-  centeredStatus: { alignSelf: "center" },
-  badgeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 },
   visitBadge: { backgroundColor: "#EEF4FF", paddingHorizontal: 7 },
   visitBadgeText: { color: "#245AA9" },
 
   avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: "#EEF4FF",
     justifyContent: "center",
     alignItems: "center",
-    marginRight: 10,
+    marginRight: 8,
   },
 
   avatarText: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: "700",
     color: "#2D67C6",
   },
 
   userName: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: "700",
     color: "#1E293B",
     textTransform: "capitalize",
@@ -227,8 +234,7 @@ const styles = StyleSheet.create({
 
   sourceBadge: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-end", maxWidth: "100%", backgroundColor: "#E0EDFF", paddingHorizontal: 5, paddingVertical: 2, borderRadius: 7 },
   sourceBadgeText: { fontSize: 10, fontWeight: "600", color: "#245AA9", flexShrink: 1 },
-  punchDetails: { flex: 1, gap: 2 },
-  issueText: { fontSize: 11, marginTop: 6 },
+  punchDetails: { flex: 1, minWidth: 0, gap: 2 },
   middleRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -238,6 +244,7 @@ const styles = StyleSheet.create({
 
   infoItem: {
     flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -255,6 +262,7 @@ const styles = StyleSheet.create({
   },
 
   dateText: {
+    flexShrink: 1,
     fontSize: 12,
     fontWeight: "600",
     color: "#475569",
@@ -267,23 +275,26 @@ const styles = StyleSheet.create({
 
   leftSection: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     flex: 1,
+    minWidth: 0,
   },
 
   statusBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 16,
-    alignSelf: "flex-end",
+    alignSelf: "flex-start",
+    flexShrink: 0,
   },
-
-
 
   dateInline: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "flex-end",
+    alignSelf: "flex-start",
+    flexShrink: 0,
+    maxWidth: "45%",
+    marginLeft: 8,
     gap: 4,
   },
 });

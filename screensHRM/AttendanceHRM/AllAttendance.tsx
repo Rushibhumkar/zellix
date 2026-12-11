@@ -219,7 +219,7 @@ const AllAttendance = () => {
   return (
     <ContainerHRM
       headingTitle="Attendance"
-      onPressBack={fromDashboard ? returnToDashboard : undefined}
+      onPressBack={route.params?.from === "notifications" ? navigation.goBack : fromDashboard ? returnToDashboard : undefined}
       totalCount={totalCount}
       onPressFilter={() => setFiltersOpen(true)}
       filterCount={hrmFilterCount(filters) + Number(activeTab !== "all")}

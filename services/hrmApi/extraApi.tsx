@@ -1,3 +1,4 @@
+import type { NotificationPage } from "../rootApi/notificationApi";
 import { axiosInstance } from "../authApi/axiosInstance"
 
 export const getNotificationHrm = ({ pageParam = 1 }) => {
@@ -11,12 +12,8 @@ export const getNotificationHrm = ({ pageParam = 1 }) => {
         .catch((err) => console.log('errorGetAttendanceChart', err))
 }
 
-export const getNotificationInCRM = ({ pageParam = 1, id }) => {
-    return axiosInstance.get(`/api/user/getNotificationsById/${id}`, {
-        params: {
-            page: pageParam
-        }
-    })
-        .then(res => res?.data)
-        .catch((err) => console.log('errorGetAttendanceChart', err))
-}
+export const getNotificationInCRM = async ({ pageParam = 1, id, signal }: { pageParam?: number; id: string; signal?: AbortSignal }) => {
+    const response = await axiosInstance.get<NotificationPage>(`/api/user/getNotificationsById/${id}`, { params: { page: pageParam }, signal });
+    if (!Array.isArray(response.data?.data)) throw new Error("Invalid notifications response.");
+    return response.data;
+};

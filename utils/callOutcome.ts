@@ -1,5 +1,11 @@
 export const SHORT_CALL_MAX_DURATION_SECONDS = 60;
 export const IGNORED_CALL_MAX_DURATION_SECONDS = 15;
+export const REQUIRED_CALL_STATUS_MIN_DURATION_SECONDS = 3 * 60;
+
+export const requiresPostCallStatus = (duration?: number | null) =>
+  typeof duration === "number" &&
+  Number.isFinite(duration) &&
+  duration >= REQUIRED_CALL_STATUS_MIN_DURATION_SECONDS;
 
 export const getTrackedCallDurationSeconds = (
   callMeta?: {

@@ -9,10 +9,15 @@ import {
   View,
   FlatList,
   ActivityIndicator,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 import Container from "../../myComponents/Container/Container";
 import Header from "../../components/Header";
+import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
+import { hasAndroidNativeTabs } from "../../navigation/CRMGlassTabBar";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
+import { useSelector } from "react-redux";
 import {
   Feather,
   AntDesign,
@@ -30,6 +35,9 @@ import { myConsole } from "../../hooks/useConsole";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import NoDataFound from "../../myComponents/NoDataFound/NoDataFound";
 import { formatSeconds } from "../../utils/commonFunctions";
+import { selectUser } from "../../redux/userSlice";
+import { roleEnum } from "../../utils/data";
+import AgentCallReport from "./AgentCallReport";
 global.Buffer = Buffer;
 
 const { width } = Dimensions.get("window");
@@ -39,6 +47,11 @@ const ReportsListing = () => {
   const { navigate } = useNavigation();
   const rotateAnim = React.useRef(new Animated.Value(0)).current;
   const route: any = useRoute();
+  const tabBarHeight = useBottomTabBarHeight();
+  const { user } = useSelector(selectUser);
+  const isAgent = user?.role === roleEnum.agent;
+  const userId = user?._id;
+  const reportBottomPadding = hasAndroidNativeTabs ? 0 : tabBarHeight + 8;
 
   const [filters, setFilters] = useState(route?.params?.filters ?? {});
 
@@ -71,8 +84,23 @@ const ReportsListing = () => {
     agents: selectedAgents,
   });
   // myConsole("leadCallReports", leadCallReports);
-  const verticalScrollRef = React.useRef<any>(null);
+  const namesList = React.useRef<FlatList>(null);
+  const metricsList = React.useRef<FlatList>(null);
+  const activeList = React.useRef<"names" | "metrics">("metrics");
+  const syncTableScroll = (
+    source: "names" | "metrics",
+    event: NativeSyntheticEvent<NativeScrollEvent>,
+  ) => {
+    if (activeList.current !== source) return;
+    const target = source === "names" ? metricsList : namesList;
+    target.current?.scrollToOffset({
+      offset: event.nativeEvent.contentOffset.y,
+      animated: false,
+    });
+  };
   const [zoomLevel, setZoomLevel] = useState(1);
+  const rowHeight = Math.round(40 * zoomLevel);
+  const tableFontSize = 11 * zoomLevel;
 
   const [userNameSortOrder, setUserNameSortOrder] = useState<
     "none" | "asc" | "desc"
@@ -164,6 +192,9 @@ const ReportsListing = () => {
 
   const reportData = useMemo(() => {
     const data = [...(leadCallReports?.data || [])];
+    if (isAgent) {
+      return data.filter((report) => userId && report?.userId === userId);
+    }
 
     if (userNameSortOrder === "asc") {
       return data.sort((a: any, b: any) =>
@@ -327,6 +358,8 @@ const ReportsListing = () => {
     return data;
   }, [
     leadCallReports,
+    isAgent,
+    userId,
     userNameSortOrder,
     connectionSortOrder,
     avgDurationSortOrder,
@@ -657,9 +690,9 @@ const ReportsListing = () => {
       }}
     >
       <Header
-        title={"Reports"}
+        title={isAgent ? "My Reports" : "Reports"}
         showBackIcon={false}
-        totalCount={reportData?.length || 0}
+        totalCount={isAgent ? undefined : reportData.length}
         isWithAnimation
         showActions={true}
         moduleName={"report"}
@@ -831,11 +864,28 @@ const ReportsListing = () => {
             No reports found
           </CustomText>
         </View>
+      ) : isAgent ? (
+        <AgentCallReport
+          report={reportData[0]}
+          bottomPadding={reportBottomPadding}
+          onOpenCallHistory={() =>
+            navigation.navigate("allLead2", {
+              screen: "CallListing",
+              params: {
+                from: "reports",
+                userId: reportData[0].userId,
+                userName: reportData[0].userName,
+                filters,
+              },
+            })
+          }
+        />
       ) : (
         <View
           style={{
             flexDirection: "row",
-            paddingBottom: 260,
+            flex: 1,
+            paddingBottom: reportBottomPadding,
           }}
         >
           {/* FIXED LEFT COLUMN */}
@@ -847,14 +897,16 @@ const ReportsListing = () => {
               style={[
                 styles.fixedHeaderCell,
                 {
-                  height: 40,
+                  height: rowHeight,
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "space-between",
                 },
               ]}
             >
-              <Text style={styles.headerText}>{columns[0]}</Text>
+              <Text style={[styles.headerText, { fontSize: tableFontSize }]}>
+                {columns[0]}
+              </Text>
 
               {userNameSortOrder === "none" ? (
                 <View
@@ -878,12 +930,18 @@ const ReportsListing = () => {
 
             {/* Fixed Body */}
             <FlatList
-              ref={verticalScrollRef}
+              ref={namesList}
               data={tableData}
               keyExtractor={(_, index) => `left-${index}`}
               showsVerticalScrollIndicator={false}
               bounces={false}
-              scrollEnabled={false}
+              scrollsToTop={false}
+              automaticallyAdjustContentInsets={false}
+              onScrollBeginDrag={() => {
+                activeList.current = "names";
+              }}
+              onScroll={(event) => syncTableScroll("names", event)}
+              scrollEventThrottle={16}
               contentContainerStyle={{
                 paddingTop: 0,
               }}
@@ -892,8 +950,8 @@ const ReportsListing = () => {
                   style={[
                     styles.fixedLeftCell,
                     {
+                      height: rowHeight,
                       backgroundColor: rowIndex % 2 === 0 ? "#fff" : "#f8fafc",
-                      height: tableData?.length - 1 === rowIndex ? 39 : 40,
                     },
                   ]}
                 >
@@ -916,6 +974,7 @@ const ReportsListing = () => {
                         styles.bodyText,
                         {
                           color: color.primaryColor,
+                          fontSize: tableFontSize,
                           fontWeight: "600",
                           textDecorationLine: "underline",
                         },
@@ -933,24 +992,20 @@ const ReportsListing = () => {
           {/* HORIZONTAL SCROLLABLE TABLE */}
           <ScrollView
             horizontal
+            style={{ flex: 1 }}
             showsHorizontalScrollIndicator={false}
             bounces={false}
           >
-            <View
-              style={{
-                transform: [{ scale: zoomLevel }],
-                transformOrigin: "top left",
-              }}
-            >
+            <View>
               {/* Header */}
-              <View style={styles.headerRow}>
+              <View style={[styles.headerRow, { height: rowHeight }]}>
                 {columns.slice(1).map((column, index) => (
                   <View
                     key={index}
                     style={[
                       styles.headerCell,
                       {
-                        width: columnWidths[index + 1] || 120,
+                        width: (columnWidths[index + 1] || 120) * zoomLevel,
                       },
                     ]}
                   >
@@ -1026,7 +1081,11 @@ const ReportsListing = () => {
                         justifyContent: "space-between",
                       }}
                     >
-                      <Text style={styles.headerText}>{column}</Text>
+                      <Text
+                        style={[styles.headerText, { fontSize: tableFontSize }]}
+                      >
+                        {column}
+                      </Text>
 
                       {[
                         "User Email",
@@ -1082,24 +1141,30 @@ const ReportsListing = () => {
 
               {/* Body */}
               <FlatList
+                ref={metricsList}
                 data={tableData}
                 keyExtractor={(_, index) => `row-${index}`}
                 showsVerticalScrollIndicator={false}
                 bounces={false}
-                onScroll={(event) => {
-                  const offsetY = event.nativeEvent.contentOffset.y;
-
-                  verticalScrollRef.current?.scrollToOffset({
-                    offset: offsetY,
-                    animated: false,
-                  });
+                automaticallyAdjustContentInsets={false}
+                nestedScrollEnabled
+                onScrollBeginDrag={() => {
+                  activeList.current = "metrics";
                 }}
+                onScroll={(event) => syncTableScroll("metrics", event)}
+                onScrollToTop={() =>
+                  namesList.current?.scrollToOffset({
+                    offset: 0,
+                    animated: false,
+                  })
+                }
                 scrollEventThrottle={16}
                 renderItem={({ item: row, index: rowIndex }) => (
                   <View
                     style={[
                       styles.bodyRow,
                       {
+                        height: rowHeight,
                         backgroundColor:
                           rowIndex % 2 === 0 ? "#fff" : "#f8fafc",
                         borderTopWidth: rowIndex === 0 ? 0 : 1,
@@ -1112,7 +1177,8 @@ const ReportsListing = () => {
                         style={[
                           styles.bodyCell,
                           {
-                            width: columnWidths[cellIndex + 1] || 120,
+                            width:
+                              (columnWidths[cellIndex + 1] || 120) * zoomLevel,
                           },
                           rowIndex === 0 && {
                             borderTopWidth: 0,
@@ -1122,7 +1188,9 @@ const ReportsListing = () => {
                           },
                         ]}
                       >
-                        <Text style={styles.bodyText}>
+                        <Text
+                          style={[styles.bodyText, { fontSize: tableFontSize }]}
+                        >
                           {cell}
                           {cellIndex === 8 ? " %" : ""}
                         </Text>
@@ -1151,7 +1219,6 @@ const styles = StyleSheet.create({
   fixedHeaderCell: {
     width: 140,
     backgroundColor: color.primaryColor,
-    paddingVertical: 12,
     paddingHorizontal: 10,
     borderRightWidth: 1,
     borderColor: color.primary200,
@@ -1159,8 +1226,6 @@ const styles = StyleSheet.create({
 
   fixedLeftCell: {
     width: 140,
-    height: 40,
-    maxHeight: 40,
     paddingHorizontal: 10,
     borderRightWidth: 1,
     borderBottomWidth: 1,
@@ -1202,8 +1267,6 @@ const styles = StyleSheet.create({
   },
 
   headerRow: {
-    height: 40,
-    maxHeight: 40,
     flexDirection: "row",
     backgroundColor: color.primaryColor,
   },
@@ -1212,11 +1275,10 @@ const styles = StyleSheet.create({
     width: 120,
     // minWidth: 100,
     // maxWidth: 160,
-    paddingVertical: 12,
     paddingHorizontal: 10,
     borderRightWidth: 1,
     borderColor: color.primary200,
-    // justifyContent: "center",
+    justifyContent: "center",
   },
 
   headerText: {
@@ -1234,10 +1296,7 @@ const styles = StyleSheet.create({
   bodyCell: {
     width: 120,
     // minWidth: 100,
-    height: 39,
-    maxHeight: 40,
     // maxWidth: 160,
-    paddingVertical: 12,
     paddingHorizontal: 10,
     borderRightWidth: 1,
     borderColor: color.primary50,
