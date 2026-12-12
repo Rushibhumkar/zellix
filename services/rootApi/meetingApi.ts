@@ -89,6 +89,22 @@ export const meetingConduct = (id: string, data: MeetingMutationContext & { rema
         .then(res => res)
 }
 
+export interface MeetingListParams {
+    search?: string | null;
+    pageParam?: number;
+    limit?: number;
+    status?: string | string[];
+    pagination?: boolean;
+    srManager?: string | string[];
+    manager?: string | string[];
+    assistantManager?: string | string[];
+    teamLead?: string | string[];
+    agent?: string | string[];
+    startDate?: string;
+    endDate?: string;
+    sort?: "scheduleDate";
+}
+
 export const getMeeting = async ({
     search = null,
     pageParam = 1,
@@ -102,9 +118,11 @@ export const getMeeting = async ({
     agent,
     startDate,
     endDate,
-}) => {
+    sort,
+}: MeetingListParams) => {
     try {
         const response = await axiosInstance.get('api/meeting', {
+            paramsSerializer: { indexes: null },
             params: {
                 page: pageParam,
                 search,
@@ -117,6 +135,7 @@ export const getMeeting = async ({
                 ...(agent && { agent }),
                 ...(startDate && { startDate }),
                 ...(endDate && { endDate }),
+                ...(sort && { sort }),
                 ...(pagination && { pagination }),
             },
         });

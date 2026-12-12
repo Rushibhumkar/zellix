@@ -279,10 +279,10 @@ const AdvanceSearch = () => {
           }),
           individual: teamOption === "myLead",
           startDate: values.startDate
-            ? (onlyBooking ? moment(values.startDate).format("YYYY-MM-DD") : new Date(values.startDate).toISOString())
+            ? ((onlyBooking || category === "meeting") ? moment(values.startDate).format("YYYY-MM-DD") : new Date(values.startDate).toISOString())
             : null,
           endDate: values.endDate
-            ? (onlyBooking ? moment(values.endDate).format("YYYY-MM-DD") : new Date(values.endDate).toISOString())
+            ? ((onlyBooking || category === "meeting") ? moment(values.endDate).format("YYYY-MM-DD") : new Date(values.endDate).toISOString())
             : null,
           // assignedAt: values.assignedAt
           //   ? new Date(values.assignedAt).toISOString()

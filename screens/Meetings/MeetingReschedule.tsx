@@ -1,7 +1,10 @@
+import { isFullCrmAdmin } from "../../utils/roles";
+import { useRevealFocusedInput } from "../../hooks/useRevealFocusedInput";
 import {
   Text,
   View,
   ScrollView,
+  KeyboardAvoidingView,
   TouchableOpacity,
   Platform,
 } from "react-native";
@@ -78,6 +81,11 @@ const resheduleSchema = Yup.object().shape({
 });
 
 const MeetingReschedule = () => {
+  const meetingScrollRef = useRef<ScrollView>(null);
+  const meetingScrollOffset = useRef(0);
+  const [focusedMeetingField, setFocusedMeetingField] = useState<"productPitch" | "remarks" | null>(null);
+  useRevealFocusedInput(meetingScrollRef, meetingScrollOffset, focusedMeetingField);
+
   const queryClient = useQueryClient();
   const { user, allUsers = [] } = useSelector(selectUser);
   const toast = useAppToast();
@@ -97,7 +105,7 @@ const MeetingReschedule = () => {
   const [responsibleSelection, setResponsibleSelection] = useState("");
   const canAssign = canAssignMeetingResponsible(user?.role);
   const responsible = responsibleSelection || defaultResponsible;
-  const memberQuery = useMeetingMemberOptions(user?._id);
+  const memberQuery = useMeetingMemberOptions(user?._id, user?.role);
   const inheritedMembers = lastMeeting?.members?.length
     ? lastMeeting.members
     : [params?.meetingDetails?.createdBy].filter(Boolean);
@@ -151,7 +159,12 @@ const MeetingReschedule = () => {
     },
     validationSchema: resheduleSchema,
     onSubmit: async (value) => {
-      if (responsibleSelection && meetingId(responsibleSelection) !== meetingId(defaultResponsible) && !canScheduleAfterOverdue(user?.role, lastMeeting)) {
+      if (
+        responsibleSelection &&
+        meetingId(responsibleSelection) !== meetingId(defaultResponsible) &&
+        !isFullCrmAdmin(user?.role) &&
+        !canScheduleAfterOverdue(user?.role, lastMeeting)
+      ) {
         toast.error("This lead already has a scheduled meeting. Complete or cancel it first.");
         return;
       }
@@ -262,7 +275,14 @@ const MeetingReschedule = () => {
         }}
       />
       <Container>
-        <ScrollView
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <ScrollView
+            ref={meetingScrollRef}
+            onScroll={(event) => { meetingScrollOffset.current = event.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
           style={{
             padding: 20,
           }}
@@ -298,6 +318,7 @@ const MeetingReschedule = () => {
           {canAssign ? (
             <ResponsiblePersonSelect
               userId={user?._id}
+              role={user?.role}
               current={defaultResponsible}
               selectedId={responsibleSelection}
               onChange={setResponsibleSelection}
@@ -420,6 +441,9 @@ const MeetingReschedule = () => {
             placeholder="Product Pitch"
             onChangeText={handleChange("productPitch")}
             value={values.productPitch}
+            props={{ onFocus: () => setFocusedMeetingField("productPitch") }}
+            inputContainerStyle={focusedMeetingField === "productPitch" ? { borderColor: "#2d68c672" } : undefined}
+            onBlur={() => setFocusedMeetingField(null)}
             containerStyle={{ marginBottom: 15 }}
           />
           <CustomInput
@@ -427,6 +451,9 @@ const MeetingReschedule = () => {
             placeholder="Remarks"
             onChangeText={handleChange("remarks")}
             value={values.remarks}
+            props={{ onFocus: () => setFocusedMeetingField("remarks") }}
+            inputContainerStyle={focusedMeetingField === "remarks" ? { borderColor: "#2d68c672" } : undefined}
+            onBlur={() => setFocusedMeetingField(null)}
             containerStyle={{ marginBottom: 15 }}
           />
           <CustomBtn
@@ -443,7 +470,8 @@ const MeetingReschedule = () => {
               mapLatLng={mapLatLng}
             />
           )}
-        </ScrollView>
+          </ScrollView>
+        </KeyboardAvoidingView>
         <CustomMapView
           isMapModalVisible={isMapModalVisible}
           toggleMapViewModal={toggleMapViewModal}

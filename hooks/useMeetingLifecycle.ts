@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { axiosInstance } from "../services/authApi/axiosInstance";
+import { canViewEmployeeOption, employeeOptionLabel, type AssigneeOption } from "../utils/leadAssigneeOptions";
+import { isFullCrmAdmin } from "../utils/roles";
 import { existingOpenMeetingId, meetingId } from "../utils/meetingLifecycle";
 
 export const useExistingMeetingForLead = (leadId: string, userId: string, eligibility: any, enabled = true) => useQuery({
@@ -20,9 +22,18 @@ export const useMeetingEligibility = (leadId: string, userId: string, enabled = 
   queryFn: async ({ signal }) => (await axiosInstance.get(`/api/meeting/eligibility/${leadId}`, { signal })).data,
   staleTime: 0,
 });
-export const useMeetingMemberOptions = (userId: string) => useQuery({
-  queryKey: ["meetingMemberOptions", userId],
+type MeetingEmployee = AssigneeOption & { _id: string; email?: string };
+
+export const useMeetingMemberOptions = (userId: string, role?: string) => useQuery({
+  queryKey: ["meetingMemberOptions", userId, role],
   enabled: Boolean(userId),
   queryFn: async ({ signal }) => (await axiosInstance.get("/api/meeting/member-options", { signal })).data.data || [],
+  select: (members: MeetingEmployee[]) => members
+    .filter((member) => canViewEmployeeOption(member, role))
+    .map((member) => ({
+      ...member,
+      optionLabel: employeeOptionLabel(member),
+      disabledReason: isFullCrmAdmin(role) ? undefined : member.disabledReason,
+    })),
   staleTime: 0,
 });

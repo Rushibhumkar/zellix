@@ -281,7 +281,7 @@ const AllMeetings = () => {
               showAddBtn={false}
               // onPressToNavigate={() => navigate("AddMeeting")}
               onPressToDelete={
-                user?.role === roleEnum?.sup_admin ? toggleModal : false
+                [roleEnum.sup_admin, roleEnum.sub_admin].includes(user?.role) ? toggleModal : false
               }
               onPressToPin={
                 selected?.length === 1

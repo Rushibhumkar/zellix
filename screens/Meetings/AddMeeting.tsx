@@ -29,8 +29,11 @@ import {
 } from "../../utils/meetingLifecycle";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
@@ -59,7 +62,7 @@ import {
   useGetLeadInAddMeeting,
 } from "../../hooks/useCRMgetQuerry";
 import IllusionBox from "../../myComponents/IllusionBoxForUpdate/IllusionBox";
-import ScrollViewWithKeyboardAvoid from "../../myComponents/ScrollViewWithKeyboardAvoid/ScrollViewWithKeyboardAvoid";
+import { useRevealFocusedInput } from "../../hooks/useRevealFocusedInput";
 import { color } from "../../const/color";
 import moment from "moment";
 import { selectUser } from "../../redux/userSlice";
@@ -71,6 +74,11 @@ import { routeMeeting } from "../../utils/routes";
 import ResponsiblePersonSelect from "../../components/Meeting/ResponsiblePersonSelect";
 
 const AddMeeting = () => {
+  const meetingScrollRef = useRef<ScrollView>(null);
+  const meetingScrollOffset = useRef(0);
+  const [focusedMeetingField, setFocusedMeetingField] = useState<"productPitch" | "remarks" | null>(null);
+  useRevealFocusedInput(meetingScrollRef, meetingScrollOffset, focusedMeetingField);
+
   const queryClient = useQueryClient();
   const toast = useAppToast();
   const requestRef = useRef<any>(null);
@@ -469,8 +477,8 @@ const AddMeeting = () => {
   const existingMeetingId = meetingId(
     eligibility.data?.meetingId || existingMeeting.data,
   );
-  const memberQuery = useMeetingMemberOptions(user?._id);
-  const retainedSupportingMembers = isUpdate && user?.role === "sup_admin" ? sourceMeeting?.members || [] : [];
+  const memberQuery = useMeetingMemberOptions(user?._id, user?.role);
+  const retainedSupportingMembers = isUpdate && ["sup_admin", "sub_admin"].includes(user?.role) ? sourceMeeting?.members || [] : [];
   useFocusEffect(
     useCallback(() => {
       if (!isUpdate && values.lead)
@@ -611,7 +619,18 @@ const AddMeeting = () => {
         }
       />
       <Container>
-        <ScrollViewWithKeyboardAvoid>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
+          <ScrollView
+            ref={meetingScrollRef}
+            onScroll={(event) => { meetingScrollOffset.current = event.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={16}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingTop: 12, paddingBottom: 20 }}
+          >
           <View style={{ padding: 20, paddingBottom: 120 }}>
             <CustomModelMessage
               isVisible={isVisible}
@@ -786,6 +805,7 @@ const AddMeeting = () => {
             {canAssign && values.lead ? (
               <ResponsiblePersonSelect
                 userId={user?._id}
+                role={user?.role}
                 current={defaultResponsible}
                 loadingCurrent={loadingResponsible}
                 selectedId={values.responsibleUserId}
@@ -876,7 +896,12 @@ const AddMeeting = () => {
                   placeholder="Product Pitch"
                   containerStyle={{ marginBottom: 15 }}
                   onChangeText={handleChange("productPitch")}
-                  onBlur={handleBlur("productPitch")}
+                  props={{ onFocus: () => setFocusedMeetingField("productPitch") }}
+                  inputContainerStyle={focusedMeetingField === "productPitch" ? { borderColor: "#2d68c672" } : undefined}
+                  onBlur={(event) => {
+                    setFocusedMeetingField(null);
+                    handleBlur("productPitch")(event);
+                  }}
                   value={values?.productPitch}
                 />
                 {errors.productPitch && touched.productPitch && (
@@ -1037,7 +1062,12 @@ const AddMeeting = () => {
                   placeholder="Remarks"
                   containerStyle={{ marginBottom: 15 }}
                   onChangeText={handleChange("remarks")}
-                  onBlur={handleBlur("remarks")}
+                  props={{ onFocus: () => setFocusedMeetingField("remarks") }}
+                  inputContainerStyle={focusedMeetingField === "remarks" ? { borderColor: "#2d68c672" } : undefined}
+                  onBlur={(event) => {
+                    setFocusedMeetingField(null);
+                    handleBlur("remarks")(event);
+                  }}
                   value={values?.remarks}
                 />
                 {errors.remarks && touched.remarks && (
@@ -1185,7 +1215,8 @@ const AddMeeting = () => {
               isLoading={isLoading}
             />
           </View>
-        </ScrollViewWithKeyboardAvoid>
+          </ScrollView>
+        </KeyboardAvoidingView>
         <CustomMapView
           isMapModalVisible={isMapModalVisible}
           toggleMapViewModal={toggleMapViewModal}

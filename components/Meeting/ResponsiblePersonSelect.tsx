@@ -4,25 +4,28 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import DropdownRNE from "../../myComponents/DropdownRNE/DropdownRNE";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import { axiosInstance } from "../../services/authApi/axiosInstance";
+import { canViewEmployeeOption, employeeOptionLabel, type AssigneeOption } from "../../utils/leadAssigneeOptions";
 import { meetingId } from "../../utils/meetingLifecycle";
 
-type Person = { _id: string; name?: string; lastName?: string };
+type Person = AssigneeOption & { _id: string };
 
 export default function ResponsiblePersonSelect({
   current,
   selectedId,
   userId,
+  role,
   onChange,
   loadingCurrent = false,
 }: {
   current?: Person;
   selectedId?: string;
   userId: string;
+  role?: string;
   onChange: (id: string) => void;
   loadingCurrent?: boolean;
 }) {
   const query = useQuery({
-    queryKey: ["meetingResponsibleOptions", userId],
+    queryKey: ["meetingResponsibleOptions", userId, role],
     enabled: Boolean(userId),
     queryFn: async ({ signal }) => {
       const { data } = await axiosInstance.get(
@@ -35,18 +38,17 @@ export default function ResponsiblePersonSelect({
   const loadingOptions = Boolean(userId) && query.isPending;
   const currentId = meetingId(current);
   const isLoading = (loadingCurrent || loadingOptions) && !currentId;
-  const people = new Map(
-    (query.data || []).map((person) => [meetingId(person), person]),
-  );
-  if (current && (current.name || current.lastName || !people.has(currentId)))
-    people.set(currentId, current);
   const selectedValue = selectedId || currentId;
-  const options = [...people.values()].map((person) => ({
-    _id: meetingId(person),
-    name:
-      [person.name, person.lastName].filter(Boolean).join(" ") ||
-      meetingId(person),
-  }));
+  const options = (query.data || [])
+    .filter((person) => canViewEmployeeOption(person, role))
+    .map((person) => ({
+      _id: meetingId(person),
+      name: employeeOptionLabel(person, meetingId(person)),
+    }));
+  const selectedInOptions = options.some((person) => person._id === selectedValue);
+  const placeholder = !selectedInOptions && current && currentId === selectedValue
+    ? employeeOptionLabel(current, "Select responsible person")
+    : "Select responsible person";
   const disabled =
     !userId || loadingCurrent || loadingOptions || Boolean(query.error);
 
@@ -75,10 +77,10 @@ export default function ResponsiblePersonSelect({
         <DropdownRNE
           key={selectedValue}
           label="Responsible person"
-          placeholder="Select responsible person"
+          placeholder={placeholder}
           searchPlaceholder="Search users"
           arrOfObj={options}
-          initialValue={selectedValue}
+          initialValue={selectedInOptions ? selectedValue : ""}
           onChange={(value) => onChange(String(value))}
           disabled={disabled}
           isSearch

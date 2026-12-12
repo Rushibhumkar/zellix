@@ -1,3 +1,4 @@
+import type { MeetingListParams } from "../services/rootApi/meetingApi";
 import { useSelector } from "react-redux";
 import { useIsFocused } from "@react-navigation/native";
 import { selectUser } from "../redux/userSlice";
@@ -239,7 +240,9 @@ export const useGetMeeting = ({
   agent,
   startDate,
   endDate,
-}) => {
+  sort,
+}: Omit<MeetingListParams, "pageParam">) => {
+  const { user } = useSelector(selectUser);
   // return useQuery({
   //     queryKey: ['getLead'],
   //     queryFn: () => getLead(),
@@ -249,6 +252,7 @@ export const useGetMeeting = ({
   let res = useInfiniteQuery({
     queryKey: [
       "getMeeting",
+      user?._id,
       search,
       limit,
       status,
@@ -260,6 +264,7 @@ export const useGetMeeting = ({
       agent,
       startDate,
       endDate,
+      sort,
     ],
     queryFn: ({ pageParam = 1 }) =>
       getMeeting({
@@ -275,7 +280,9 @@ export const useGetMeeting = ({
         agent,
         startDate,
         endDate,
+        sort,
       }),
+    enabled: !!user?._id,
     initialPageParam: 1,
     refetchOnMount: "always",
     retry: (count, error: any) => ![401, 403, 404].includes(error?.response?.status) && count < 2,
