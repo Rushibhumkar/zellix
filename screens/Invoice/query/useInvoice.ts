@@ -1,3 +1,4 @@
+import { useEmployeeDropdown } from "../../../hooks/useEmployeeDropdown";
 import { useMyInfinite } from "../../../hooks/useMyInfinite"
 import { useMyQuery } from "../../../hooks/useMyQuery"
 
@@ -23,13 +24,10 @@ export const useGetInvoiceDetail = ({ id }) => {
 
 
 
-export const usePersonNameList = ({ search }) => {
-    return useMyInfinite({
-        url: 'api/hrms/user',
-        pramsObj: { search, dropdown: true },
-        queryKeyName: 'getReceivedCategoryList'
-    })
-}
+export const usePersonNameList = ({ search }) => useEmployeeDropdown({
+    params: { search, dropdown: true },
+    queryKey: "getReceivedCategoryList",
+})
 
 
 

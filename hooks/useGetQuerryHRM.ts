@@ -1,3 +1,7 @@
+import { useSelector } from "react-redux";
+import { selectUser } from "../redux/userSlice";
+import { canViewEmployeeOption, employeeOptionLabel, type AssigneeOption } from "../utils/leadAssigneeOptions";
+import { isFullCrmAdmin } from "../utils/roles";
 import type { NotificationPage } from "../services/rootApi/notificationApi";
 import { getAttendanceList } from "../services/hrmApi/attendanceListApi";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -78,10 +82,21 @@ export const useUserDetailHRM = ({ id }) => {
 };
 
 export const useGetSrManagers = () => {
+  const { user } = useSelector(selectUser);
   return useQuery({
-    queryKey: ["getSrManagers"],
+    queryKey: ["getSrManagers", user?._id, user?.role],
     queryFn: () => getSrManagers(),
-    staleTime: Infinity,
+    enabled: Boolean(user?._id),
+    select: (result: { data: (AssigneeOption & { _id: string })[] }) => ({
+      ...result,
+      data: (result.data || [])
+        .filter((person) => canViewEmployeeOption(person, user?.role))
+        .map((person) => ({
+          ...person,
+          optionLabel: employeeOptionLabel(person),
+          disabledReason: isFullCrmAdmin(user?.role) ? undefined : person.disabledReason,
+        })),
+    }),
   });
 };
 

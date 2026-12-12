@@ -7,11 +7,12 @@ import {
   View,
   ViewStyle,
 } from "react-native";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Dropdown, MultiSelect } from "react-native-element-dropdown";
 import UpDownIcon from "../../assets/svg/UpDownIcon";
 import { color } from "../../const/color";
 import { useSelector } from "react-redux";
+import { canViewEmployeeOption, employeeOptionLabel } from "../../utils/leadAssigneeOptions";
 import { selectUser } from "../../redux/userSlice";
 import CustomText from "../CustomText/CustomText";
 import { myConsole } from "../../hooks/useConsole";
@@ -63,6 +64,7 @@ interface TDropdownRNE {
   searchQuery?: (keyword: string, label: string) => boolean;
   getOptionAppearance?: (value: string) => { icon: React.ReactElement; color: string } | undefined;
   popupMaxHeight?: number;
+  keepSearchAboveKeyboard?: boolean;
   keyValueShowInBox?: string;
   keyValueGetOnSelect?: string;
   placeholder?: string;
@@ -110,6 +112,7 @@ const DropdownRNE = ({
   searchQuery,
   getOptionAppearance,
   popupMaxHeight,
+  keepSearchAboveKeyboard = false,
   error,
   containerStyle,
   label,
@@ -145,35 +148,26 @@ const DropdownRNE = ({
     ? undefined
     : Math.min(popupMaxHeight, Math.floor(windowHeight * 0.45));
   const { allUsers, team, user } = useSelector(selectUser);
-  const isSuperAdmin = user?.role === "sup_admin";
+  const hasCrmAdminScope = user?.role === "sup_admin" || user?.role === "sub_admin";
   const [value, setValue] = useState(initialValue ?? null);
   const [selected, setSelected] = useState(initialValue ?? []);
-  const [data, setData] = useState([]);
   useEffect(() => {
     if (!!initialValue) {
       !isMultiSelect ? setValue(initialValue) : setSelected(initialValue);
     }
   }, [initialValue]);
-  useEffect(() => {
-    if (!!keyName) {
-      if (isAdvanceSearch) {
-        const users = isSuperAdmin ? allUsers : teamUsers(team, allUsers);
-        const filterData = users
-          ?.filter((el) => el?.role?.toLowerCase() === keyName?.toLowerCase())
-          .sort((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));
-        setData(filterData);
-      } else {
-        if (keyName === "agent") {
-          setData(allUsers);
-        } else {
-          const filterData = allUsers?.filter(
-            (el) => el?.role?.toLowerCase() === keyName?.toLowerCase(),
-          );
-          setData(filterData);
-        }
-      }
-    }
-  }, [allUsers, team, keyName, isSuperAdmin]);
+  const data = useMemo(() => {
+    if (!keyName) return [];
+
+    const users = isAdvanceSearch && !hasCrmAdminScope ? teamUsers(team, allUsers) : allUsers;
+    const options = (users || [])
+      .filter((employee) => canViewEmployeeOption(employee, user?.role))
+      .filter((employee) => (!isAdvanceSearch && keyName === "agent") ||
+        employee.role?.toLowerCase() === keyName.toLowerCase())
+      .map((employee) => ({ ...employee, optionLabel: employeeOptionLabel(employee) }));
+    if (isAdvanceSearch) options.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    return options;
+  }, [allUsers, team, keyName, isAdvanceSearch, hasCrmAdminScope, user?.role]);
 
   //
   const [open, setOpen] = useState(false);
@@ -254,6 +248,8 @@ const DropdownRNE = ({
               : validData
           }
           maxHeight={compactHeight ?? maxHeight}
+          keyboardAvoiding={keepSearchAboveKeyboard ? true : undefined}
+          inverted={keepSearchAboveKeyboard ? false : undefined}
           labelField="displayLabel"
           valueField={keyValueGetOnSelect} //jis key ko set krna h
           placeholder={
@@ -286,7 +282,7 @@ const DropdownRNE = ({
           renderItem={renderItem}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
-          dropdownPosition={dropdownPosition ?? "auto"}
+          dropdownPosition={keepSearchAboveKeyboard ? "auto" : dropdownPosition ?? "auto"}
           containerStyle={{
             borderRadius: 10,
             paddingVertical: 5,

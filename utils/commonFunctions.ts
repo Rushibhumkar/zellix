@@ -1,5 +1,7 @@
 import { useAppToast } from "../components/AppToast";
 
+const SUB_ADMIN_FULL_ACCESS_MODULES = new Set(["Leads", "CallingData", "Meeting", "Bookings"]);
+
 export const checkPermission = (
   perm: Record<string, any> = {},
   module: string,
@@ -16,6 +18,7 @@ export const checkPermission = (
   return (
     userRole === "sup_admin" ||
     userRole === "developer" ||
+    (userRole === "sub_admin" && SUB_ADMIN_FULL_ACCESS_MODULES.has(module)) ||
     perm[module]?.[task]?.value === true
   );
 };

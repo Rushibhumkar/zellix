@@ -1,3 +1,4 @@
+import { canViewEmployeeOption, employeeOptionLabel } from "../../utils/leadAssigneeOptions";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { Formik } from "formik";
 import React, { useEffect, useState } from "react";
@@ -68,16 +69,14 @@ const AddTeam = () => {
     }
   };
 
-  const filterAllAgents = (allUsers) => {
-    let allAgents = allUsers
-      ?.filter((user) =>
-        user.role === "agent" ? { _id: user._id, name: user.name } : null,
-      )
-      .map((user) => ({ _id: user._id, name: user.name, optionLabel: user.optionLabel }));
-    return allAgents;
-  };
-
-  filterAllAgents(allUsers);
+  const filterAllAgents = (employees) =>
+    (employees || [])
+      .filter((employee) => employee.role === "agent" && canViewEmployeeOption(employee, user?.role))
+      .map((employee) => ({
+        _id: employee._id,
+        name: employee.name,
+        optionLabel: employeeOptionLabel(employee),
+      }));
 
   return (
     <Container>

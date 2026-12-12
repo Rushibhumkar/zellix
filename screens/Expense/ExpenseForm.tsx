@@ -70,7 +70,7 @@ const ExpenseForm = () => {
   const { params } = useRoute();
   const expenseCategoryList = useGetExpenseCategoryList({ search: "" });
   const usersApprove = useGetApprovedUsers({ search: "" });
-  const srManagerSubAdminList = useGetUserByRole({ search: "" });
+  const srManagerSubAdminList = useGetUserByRole();
   const [expSubCateList, setExpSubCateList] = useState([]);
   const fk = useFormik({
     validationSchema: addExpenseSchema,
@@ -298,6 +298,9 @@ const ExpenseForm = () => {
                 label="Select Responsible Person"
                 containerStyle={{ marginBottom: 15 }}
                 arrOfObj={usersApprove?.data || []}
+                onEndReached={() => {
+                  if (usersApprove.hasNextPage && !usersApprove.isFetchingNextPage) void usersApprove.fetchNextPage();
+                }}
                 mode="modal"
                 onSelect={(v) => {
                   fk.setFieldValue("responsiblePerson", v?._id);

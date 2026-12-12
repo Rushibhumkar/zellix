@@ -19,6 +19,8 @@ export enum UserRole {
   office_admin = "office_admin",
   pnl = "pnl",
 }
+export const isFullCrmAdmin = (role?: string) =>
+  role === UserRole.sup_admin || role === UserRole.sub_admin;
 export const USER_ROLES = UserRole;
 export const ROLE_LABELS: Record<UserRole, string> = {
   "sup_admin": "Super Admin",

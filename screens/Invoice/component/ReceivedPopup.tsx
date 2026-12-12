@@ -186,6 +186,9 @@ const CustomModalInvoice = ({ invoiceId, isVisible, onClose, title }) => {
           placeholder="Select Responsible Person"
           containerStyle={{ width: "100%", marginBottom: 15 }}
           arrOfObj={namesList}
+          onEndReached={() => {
+            if (individualIncentive.hasNextPage && !individualIncentive.isFetchingNextPage) void individualIncentive.fetchNextPage();
+          }}
           onChange={(a) => setFieldValue("receivedBy", a)}
           isSearch
           mode="modal"

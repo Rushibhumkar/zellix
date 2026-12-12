@@ -206,6 +206,9 @@ const ProjectForm = () => {
           {/* 🔥 ADD MEMBERS DROPDOWN */}
           <DropdownRNE
             arrOfObj={userListQuery?.data || []}
+            onEndReached={() => {
+              if (userListQuery.hasNextPage && !userListQuery.isFetchingNextPage) void userListQuery.fetchNextPage();
+            }}
             label="Add Members"
             isMultiSelect
             isSearch

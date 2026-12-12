@@ -4,6 +4,7 @@ import { axiosInstance } from "../services/authApi/axiosInstance";
 interface TUseMyInfinite {
     url: string;
     queryKeyName: string;
+    queryScope?: unknown[];
     pramsObj: any;
     onSuccess?: any;
     onError?: any;
@@ -12,6 +13,7 @@ interface TUseMyInfinite {
 export const useMyInfinite = ({
     url,
     queryKeyName,
+    queryScope = [],
     pramsObj, //{search:'',isAct:''}
     onSuccess,
     onError
@@ -19,6 +21,7 @@ export const useMyInfinite = ({
     let res = useInfiniteQuery({
         queryKey: [
             queryKeyName,
+            ...queryScope,
             ...Object.values(pramsObj),
         ],
         queryFn: async ({ pageParam = 1 }) => {

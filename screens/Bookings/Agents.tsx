@@ -1,3 +1,4 @@
+import { canViewEmployeeOption, employeeOptionLabel, type AssigneeOption } from "../../utils/leadAssigneeOptions";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Dropdown } from "react-native-element-dropdown";
@@ -53,9 +54,11 @@ export default function Agents() {
   const submitting = useRef(false);
   const commands = useRef({});
   const options = useQuery({
-    queryKey: ["bookingAgentOptions", user?._id],
+    queryKey: ["bookingAgentOptions", user?._id, user?.role],
     staleTime: 60_000,
-    queryFn: () => axiosInstance.get("/api/booking/agent-options").then(res => res.data.data)
+    queryFn: () => axiosInstance.get("/api/booking/agent-options").then(res => res.data.data),
+    select: (employees: (AssigneeOption & { _id: string; role: string; experienceYears?: number })[]) =>
+      employees.filter((employee) => canViewEmployeeOption(employee, user?.role))
   });
   const settings = useQuery({
     queryKey: ["bookingShareSettings", user?._id],
@@ -174,7 +177,7 @@ export default function Agents() {
             }}>Recipient {index + 1}</Text>
                 <Dropdown style={fieldStyle} data={(options.data || []).map((employee: any) => ({
               ...employee,
-              label: (employee.optionLabel || [employee.name, employee.lastName].filter(Boolean).join(" ")) + " · " + employee.role
+              label: employeeOptionLabel(employee) + " · " + employee.role
             }))} labelField="label" valueField="_id" value={row._id} disable={busy} placeholder="Select recipient" search searchPlaceholder="Search employees" mode="modal" onChange={employee => chooseEmployee(index, employee)} />
                 {admin && <Dropdown style={fieldStyle} data={[{
               label: "Percentage",

@@ -96,19 +96,20 @@ export const getRSVPEventAgents = async ({
   pageParam = 1,
   limit = 20,
   search = "",
+  optionsOnly,
 }: any) => {
   const response = await axiosInstance.get(`/api/event/${eventId}/agents`, {
-    params: { page: pageParam, limit, search },
+    params: { page: pageParam, limit, search, optionsOnly },
   });
   return response.data;
 };
 
-export const useRSVPEventAgents = ({ eventId, search = "" }: any) => {
+export const useRSVPEventAgents = ({ eventId, search = "", optionsOnly, userId, role }: any) => {
   return useInfiniteQuery({
-    queryKey: ["rsvpEventAgents", eventId, search],
+    queryKey: ["rsvpEventAgents", eventId, search, optionsOnly, userId, role],
     initialPageParam: 1,
     queryFn: ({ pageParam = 1 }) =>
-      getRSVPEventAgents({ eventId, pageParam, search }),
+      getRSVPEventAgents({ eventId, pageParam, search, optionsOnly }),
     enabled: Boolean(eventId),
     getNextPageParam: (lastPage) => {
       const { currentPage, totalPages } = lastPage?.pagination || {};

@@ -1,3 +1,4 @@
+import { canViewEmployeeOption, employeeOptionLabel } from "../../utils/leadAssigneeOptions";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -114,14 +115,19 @@ const RSVPClientsList = ({ route }: any) => {
   const [isExporting, setIsExporting] = useState(false);
   const { data: eventsData } = useRSVPEventOptions();
   const events = eventsData?.data || [];
-  const { data: agentsData } = useRSVPEventAgents({ eventId, search: "" });
+  const agentQuery = useRSVPEventAgents({
+    eventId,
+    optionsOnly: true,
+    userId: user?._id,
+    role: user?.role,
+  });
   const agents =
-    agentsData?.pages?.flatMap((page: any) => page?.data || []) || [];
+    agentQuery.data?.pages?.flatMap((page: any) => page?.data || []) || [];
   const agentOptions = [
     { _id: "", name: "All agents" },
-    ...agents.map((agent: any) => ({
+    ...agents.filter((agent: any) => canViewEmployeeOption(agent, user?.role)).map((agent: any) => ({
       ...agent,
-      name: agent.optionLabel || [agent.name, agent.lastName].filter(Boolean).join(" ") || "-",
+      name: employeeOptionLabel(agent, "-"),
     })),
   ];
   const {
@@ -539,6 +545,11 @@ RSVP Link: ${client.rsvpLink}`;
                 <Dropdown
                   style={[styles.dropdown, styles.halfDropdown]}
                   data={agentOptions}
+                  flatListProps={{
+                    onEndReached: () => {
+                      if (agentQuery.hasNextPage && !agentQuery.isFetchingNextPage) void agentQuery.fetchNextPage();
+                    },
+                  }}
                   labelField="name"
                   valueField="_id"
                   value={agentId}

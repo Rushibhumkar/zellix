@@ -1,4 +1,4 @@
-import { myConsole } from "../../../hooks/useConsole"
+import { useEmployeeDropdown } from "../../../hooks/useEmployeeDropdown";
 import { useMyInfinite } from "../../../hooks/useMyInfinite"
 import { useMyQuery } from "../../../hooks/useMyQuery"
 
@@ -36,21 +36,13 @@ export const useGetExpenseCategoryDetail = ({ id }) => {
 }
 
 //all approved users
-export const useGetApprovedUsers = ({ search }) => {
-    return useMyInfinite({
-        url: 'api/hrms/user',
-        pramsObj: { search, status: 'approved', dropdown: true },
-        queryKeyName: 'getApprovedUser'
-    })
-}
+export const useGetApprovedUsers = ({ search }) => useEmployeeDropdown({
+    params: { search, status: "approved", dropdown: true },
+    queryKey: "getApprovedUser",
+})
 
-export const useGetUserByRole = ({ search }) => {
-    return useMyInfinite({
-        url: 'api/lead/getUserByRole',
-        pramsObj: { pagination: true, role: 'sup_admin, sr_manager', limit: 10 },
-        queryKeyName: 'getUserByRole',
-        onError: (err) => {
-            myConsole('useGetUserByRole', err)
-        }
-    })
-}
+export const useGetUserByRole = () => useEmployeeDropdown({
+    url: "api/lead/getUserByRole",
+    params: { role: "sup_admin, sr_manager" },
+    queryKey: "getUserByRole",
+})
