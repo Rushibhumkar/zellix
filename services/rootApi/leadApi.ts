@@ -26,7 +26,12 @@ export const collectionApi = (type: string = "lead") =>
 export const addLead = (data, toast) => {
   return (
     axiosInstance
-      .post(collectionApi(Array.isArray(data?.data) ? data.data[0]?.type : data?.data?.type), data)
+      .post(
+        collectionApi(
+          Array.isArray(data?.data) ? data.data[0]?.type : data?.data?.type,
+        ),
+        data,
+      )
       // .then((res) => res?.data)
       .then((res) => {
         // popUpConfToast.successMessage(res?.data)
@@ -83,7 +88,12 @@ export const deleteLead = (data: string[], type: string = "lead") => {
   );
 };
 
-export const leadStatusUpdate = ({ id, data, timing, type }: {
+export const leadStatusUpdate = ({
+  id,
+  data,
+  timing,
+  type,
+}: {
   id: string;
   data: any;
   timing?: LeadRequestTiming;
@@ -91,7 +101,9 @@ export const leadStatusUpdate = ({ id, data, timing, type }: {
 }) => {
   return (
     axiosInstance
-      .post(`${collectionApi(type)}/statusUpdateById/${id}`, data, { leadSaveTiming: timing })
+      .post(`${collectionApi(type)}/statusUpdateById/${id}`, data, {
+        leadSaveTiming: timing,
+      })
       // .then((res) => res)
       .then((res) => {
         // popUpConfToast.successMessage(res?.data)
@@ -105,17 +117,27 @@ export const leadStatusUpdate = ({ id, data, timing, type }: {
   );
 };
 
-export const leadAssignById = (data: any) => {
-  return axiosInstance.put(`/api/lead/leadAssignById`, data);
-};
+export const leadAssignById = (data: any, type = "lead") =>
+  axiosInstance.put(`${collectionApi(type)}/leadAssignById`, data);
+
+export const getHrLeadAssignOptions = (type: string) =>
+  axiosInstance
+    .get(`${collectionApi(type)}/hr-assign-options`)
+    .then((res) => res.data?.data ?? []);
 
 export const leadCallTrack = ({ id, data }: any) => {
   return axiosInstance.post(`/api/lead/updateCallLogById/${id}`, data);
 };
 
-export const getLeadDetailById = (id: string, summary = false, type = "lead") => {
+export const getLeadDetailById = (
+  id: string,
+  summary = false,
+  type = "lead",
+) => {
   return axiosInstance
-    .get(`${collectionApi(type)}/getLeadById/${id}`, { params: summary ? { view: "summary" } : undefined })
+    .get(`${collectionApi(type)}/getLeadById/${id}`, {
+      params: summary ? { view: "summary" } : undefined,
+    })
     .then((res) => res?.data);
 };
 
@@ -126,7 +148,10 @@ type HrLeadListingFilterOptions = {
 };
 
 export const getHrLeadListingFilterOptions = (signal?: AbortSignal) =>
-  axiosInstance.get<HrLeadListingFilterOptions>("/api/lead/listing-filter-options", { signal })
+  axiosInstance
+    .get<HrLeadListingFilterOptions>("/api/lead/listing-filter-options", {
+      signal,
+    })
     .then(({ data }) => data);
 
 export const searchLeadOptions = async ({
@@ -158,26 +183,58 @@ export const searchLeadOptions = async ({
 };
 
 export const getLeadFolders = (type = "lead", signal?: AbortSignal) =>
-  readLeadData("folders", () => axiosInstance.get(`${collectionApi(type)}/folders`, { params: { type }, signal }), signal)
-    .then((res) => res?.data?.data || []);
+  readLeadData(
+    "folders",
+    () =>
+      axiosInstance.get(`${collectionApi(type)}/folders`, {
+        params: { type },
+        signal,
+      }),
+    signal,
+  ).then((res) => res?.data?.data || []);
 
-export const createLeadFolder = (data: { name: string; color: string; type?: string }) =>
-  axiosInstance.post(`${collectionApi(data?.type)}/folders`, data).then((res) => res?.data);
+export const createLeadFolder = (data: {
+  name: string;
+  color: string;
+  type?: string;
+}) =>
+  axiosInstance
+    .post(`${collectionApi(data?.type)}/folders`, data)
+    .then((res) => res?.data);
 
 export const updateLeadFolder = (
   folderId: string,
   data: { name?: string; color?: string },
   type: string = "lead",
-) => axiosInstance.patch(`${collectionApi(type)}/folders/${folderId}`, data).then((res) => res?.data);
+) =>
+  axiosInstance
+    .patch(`${collectionApi(type)}/folders/${folderId}`, data)
+    .then((res) => res?.data);
 
 export const deleteLeadFolder = (folderId: string, type: string = "lead") =>
-  axiosInstance.delete(`${collectionApi(type)}/folders/${folderId}`).then((res) => res?.data);
+  axiosInstance
+    .delete(`${collectionApi(type)}/folders/${folderId}`)
+    .then((res) => res?.data);
 
-export const addLeadsToFolder = (folderId: string, leadIds: string[], type: string = "lead") =>
-  axiosInstance.post(`${collectionApi(type)}/folders/${folderId}/leads`, { leadIds }).then((res) => res?.data);
+export const addLeadsToFolder = (
+  folderId: string,
+  leadIds: string[],
+  type: string = "lead",
+) =>
+  axiosInstance
+    .post(`${collectionApi(type)}/folders/${folderId}/leads`, { leadIds })
+    .then((res) => res?.data);
 
-export const removeLeadsFromFolder = (folderId: string, leadIds: string[], type: string = "lead") =>
-  axiosInstance.delete(`${collectionApi(type)}/folders/${folderId}/leads`, { data: { leadIds } }).then((res) => res?.data);
+export const removeLeadsFromFolder = (
+  folderId: string,
+  leadIds: string[],
+  type: string = "lead",
+) =>
+  axiosInstance
+    .delete(`${collectionApi(type)}/folders/${folderId}/leads`, {
+      data: { leadIds },
+    })
+    .then((res) => res?.data);
 
 export const getLead = async ({
   search = null,
@@ -228,11 +285,20 @@ export const getLead = async ({
       },
       signal,
     };
-    if (folderId === "todays-tasks") return await fetchPreparedLeads(request.params, signal);
-    const response = await readLeadData("leads", () => axiosInstance.get(collectionApi(type), request), signal);
+    if (folderId === "todays-tasks")
+      return await fetchPreparedLeads(request.params, signal);
+    const response = await readLeadData(
+      "leads",
+      () => axiosInstance.get(collectionApi(type), request),
+      signal,
+    );
     return response.data;
   } catch (err) {
-    if (!signal?.aborted && !isCancel(err) && (err as any)?.name !== "AbortError") {
+    if (
+      !signal?.aborted &&
+      !isCancel(err) &&
+      (err as any)?.name !== "AbortError"
+    ) {
       console.log("getLeadErrPag", err);
     }
     throw err;
@@ -263,7 +329,6 @@ export const getLeadPool = async ({
 };
 
 export const assigningUser = ({ srManager = null, search = null }) => {
-  console.log("srManager@@#", srManager);
   return axiosInstance
     .get("api/user/assigningUsers", {
       params: {
@@ -338,8 +403,7 @@ const fetchLatestMeetings = async (id) => {
     const res = await axiosInstance.get(`/api/meeting/getLatestMeetings/${id}`);
     return {
       meetings: res?.data?.data || [],
-      totalMeetings:
-        res?.data?.totalMeetings ?? res?.data?.data?.length ?? 0,
+      totalMeetings: res?.data?.totalMeetings ?? res?.data?.data?.length ?? 0,
     };
   } catch (err) {
     throw err;

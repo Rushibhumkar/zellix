@@ -66,6 +66,7 @@ export default function LeadStatusDropdown({ initialValue, onChange, arrOfObj, d
       key={String(initialValue)}
       {...props}
       data={arrOfObj}
+      virtualized={false}
       value={typeof initialValue === "string" ? initialValue : initialValue?.[0]}
       getLabel={statusLabel} getValue={statusValue} getSearchTerms={statusSearchTerms}
       disabledValues={disabledItems}

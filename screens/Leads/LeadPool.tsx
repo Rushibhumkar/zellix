@@ -31,6 +31,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import { color } from "../../const/color";
 import SlideFadeIn from "../../utils/animations/SlideFadeIn";
+import MultipleLeadAssign, { canAssignCrmRecords } from "./MultipleLeadAssign";
+import { useGetUserPermission } from "../../services/rootApi/permissionApi";
+import { checkPermission } from "../../utils/commonFunctions";
+import { useAppToast } from "../../components/AppToast";
 
 // let bgByStatus = {
 //     assign: '#FECBA6',
@@ -44,7 +48,12 @@ const LeadPool = () => {
     user?.role,
   );
   const { navigate } = useNavigation();
-  const [selected, setSelected] = useState([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const { data: permission = {} } = useGetUserPermission(user?._id);
+  const canAssign = canAssignCrmRecords(permission, "lead", user?.role);
+  const canDelete = checkPermission(permission, "Leads", "delete", user?.role);
+  const toast = useAppToast();
   const [refreshing, setRefreshing] = useState(false);
   const [searchValue, setSearchValue] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -86,16 +95,13 @@ const LeadPool = () => {
     debounceSearch(v);
   };
 
-  const handleSelect = (id) => {
-    let temp = [...selected];
-    let index = temp.indexOf(id);
-    if (index !== -1) {
-      temp.splice(index, 1);
-    } else {
-      temp.push(id);
-    }
-    setSelected(temp);
+  const handleSelect = (id: string) => {
+    if (!id) return;
+    setSelected((previous) => previous.includes(id)
+      ? previous.filter((selectedId) => selectedId !== id)
+      : [...previous, id]);
   };
+  const selectedRecords = (leadData || []).filter((record: any) => selected.includes(record?._id));
 
   const handleDeleteLeadPool = async () => {
     await deleteLeadsByIds(selected);
@@ -116,9 +122,12 @@ const LeadPool = () => {
           title="Lead"
           showAddBtn={false}
           // onPressToNavigate={() => navigate("AddLeads")}
-          onPressToDelete={() =>
-            popupModal2.wantDelete({ onConfirm: handleDeleteLeadPool })
-          }
+          onPressToDelete={canDelete && selected.length > 0
+            ? () => popupModal2.wantDelete({ onConfirm: handleDeleteLeadPool })
+            : false}
+          onPressToAssignLead={canAssign && selected.length > 0
+            ? () => setShowAssignModal(true)
+            : undefined}
         />
         <FlatList
           data={leadData}
@@ -130,13 +139,10 @@ const LeadPool = () => {
                 selected={selected?.indexOf(item?._id) !== -1}
                 // bgColor={bgByStatus[item?.status]}
                 onPress={() => {
-                  if (isSubSup) {
-                    selected?.length === 0
-                      ? navigate("LeadsDetails", { item })
-                      : handleSelect(item._id);
-                  }
+                  if (selected.length > 0) handleSelect(item._id);
+                  else if (isSubSup) navigate("LeadsDetails", { item });
                 }}
-                // onLongPress={isSubSup ? () => handleSelect(item._id) : undefined}
+                onLongPress={canAssign || canDelete ? () => handleSelect(item._id) : undefined}
                 onPressClaim={
                   item?.status !== "deal_booked" ||
                   user?.role === roleEnum.sup_admin
@@ -193,6 +199,20 @@ const LeadPool = () => {
           }
         />
       </Container>
+      <MultipleLeadAssign
+        selected={selected}
+        visible={showAssignModal && canAssign}
+        userId={user?._id}
+        role={user?.role}
+        hasPersonal={selectedRecords.some((record: any) => record?.self === true)}
+        hasDealBooked={selectedRecords.some((record: any) => record?.status === "deal_booked")}
+        onClose={() => setShowAssignModal(false)}
+        onAssigned={(message) => {
+          setSelected([]);
+          toast.success(message);
+          void refetch();
+        }}
+      />
     </>
   );
 };

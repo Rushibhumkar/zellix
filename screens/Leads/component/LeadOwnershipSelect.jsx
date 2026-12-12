@@ -6,13 +6,18 @@ const options = [
   { _id: "marketing", name: "Marketing Lead" },
 ];
 
-export default function LeadOwnershipSelect({ value, onChange }) {
+export default function LeadOwnershipSelect({
+  value,
+  onChange,
+  disabled = false,
+}) {
   return (
     <DropdownRNE
       arrOfObj={options}
       label="Lead Type"
-      containerStyle={{ flexGrow: 1, flexBasis: 150, marginBottom: 15 }}
+      containerStyle={{ marginBottom: 15 }}
       initialValue={value}
+      disabled={disabled}
       onChange={onChange}
     />
   );

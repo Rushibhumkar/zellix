@@ -453,7 +453,7 @@ const LeadsDetails = () => {
 
           // console.log("✅ Timer Reset Done");
         } else {
-          console.log("❌ No active call tracking found");
+          // console.log("❌ No active call tracking found");
         }
       }
 
@@ -461,7 +461,7 @@ const LeadsDetails = () => {
     });
 
     return () => {
-      console.log("🔴 AppState Listener Removed");
+      // console.log("🔴 AppState Listener Removed");
 
       subscription.remove();
     };

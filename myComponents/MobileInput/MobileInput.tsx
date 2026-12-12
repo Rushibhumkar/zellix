@@ -27,6 +27,7 @@ interface TMobileInput {
   countryCodeDisabled?: boolean;
   mobileNumberDisabled?: boolean;
   hideCountryPicker?: boolean;
+  reportEmptyPhone?: boolean;
 }
 
 interface TOnSelect {
@@ -48,6 +49,7 @@ const MobileInput = ({
   onBlur,
   customStyle,
   countryCodeDisabled = false,
+  reportEmptyPhone = false,
   mobileNumberDisabled = false,
   hideCountryPicker = false,
 }: TMobileInput) => {
@@ -85,6 +87,9 @@ const MobileInput = ({
   }, []);
 
   const handleChangeMobile = (e: string, key: "pin" | "phone") => {
+    if (key === "phone" && e === "" && reportEmptyPhone) {
+      onChange?.(number.pin ? `${number.pin}-` : "");
+    }
     if (!!e || e === "") {
       setNumber((prev) => {
         return { ...prev, [key]: e };

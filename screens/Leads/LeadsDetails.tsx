@@ -1,3 +1,4 @@
+import MultipleLeadAssign, { canAssignCrmRecords } from "./MultipleLeadAssign";
 import {
   CommonActions,
   useIsFocused,
@@ -124,6 +125,13 @@ import {
 } from "../../utils/pendingCallStorage";
 import { getAppSettings } from "../../services/rootApi/api";
 import { LeadFoldersModal } from "./component/LeadFolders";
+
+type LeadEnquiry = {
+  _id?: string;
+  projectName?: string;
+  source?: string;
+  createdAt?: string;
+};
 
 const extractStringObj = (input: any) => {
   try {
@@ -298,7 +306,11 @@ const LeadsDetails = () => {
     isError: isLeadDetailError,
     error: leadDetailError,
     refetch: refetchLeadDetail,
-  } = useGetLeadById(params?.item?._id, true, params?.selectLeadType ?? params?.item?.type);
+  } = useGetLeadById(
+    params?.item?._id,
+    true,
+    params?.selectLeadType ?? params?.item?.type,
+  );
   const notesHistory = useLeadHistory(
     details?._id,
     user?._id,
@@ -320,7 +332,10 @@ const LeadsDetails = () => {
     if (notesHistory.isPending || notesHistory.isFetchingNextPage) {
       return (
         <View style={{ padding: 14 }}>
-          <ActivityIndicator color="#2E67BE" accessibilityLabel="Loading notes" />
+          <ActivityIndicator
+            color="#2E67BE"
+            accessibilityLabel="Loading notes"
+          />
         </View>
       );
     }
@@ -341,7 +356,9 @@ const LeadsDetails = () => {
         }}
         style={{ padding: 14 }}
       >
-        <CustomText style={{ color: retry ? "#B91C1C" : "#2E67BE", textAlign: "center" }}>
+        <CustomText
+          style={{ color: retry ? "#B91C1C" : "#2E67BE", textAlign: "center" }}
+        >
           {retry ? "Unable to load notes. Tap to retry." : "Load more"}
         </CustomText>
       </Pressable>
@@ -368,6 +385,7 @@ const LeadsDetails = () => {
   const [message, setMessage] = useState(false);
   const [timePickerKey, setTimePickerKey] = useState(0);
   const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [showAssignModal, setShowAssignModal] = useState(false);
   const [showFolderModal, setShowFolderModal] = useState(false);
 
   const [callMeta, setCallMeta] = useState<{
@@ -668,7 +686,14 @@ const LeadsDetails = () => {
     pendingResumeRef.current = null;
     setIsStatusPopupFromCall(true);
     setCallMeta({ initiatedAt, finishedAt: adjustedFinishedAt });
-    if (requiresPostCallStatus(getTrackedCallDurationSeconds({ initiatedAt, finishedAt: adjustedFinishedAt }))) {
+    if (
+      requiresPostCallStatus(
+        getTrackedCallDurationSeconds({
+          initiatedAt,
+          finishedAt: adjustedFinishedAt,
+        }),
+      )
+    ) {
       setFields((prev) => ({ ...prev, status: "", statusInfo: "" }));
     }
     setShowChangeStatusPopup(true);
@@ -939,7 +964,7 @@ const LeadsDetails = () => {
     );
 
     return () => {
-      console.log("🔴 AppState Listener Removed");
+      // console.log("🔴 AppState Listener Removed");
 
       subscription.remove();
       if (callReturnTimerRef.current) {
@@ -1232,6 +1257,11 @@ const LeadsDetails = () => {
     }
   };
 
+  const requiresStatusFollowUp = FOLLOWUP_REQUIRED_STATUSES.includes(fields.status);
+  const requiresStatusNote = (selectLeadType ?? detail?.type) !== "calling_data" &&
+    NOTE_REQUIRED_STATUSES.includes(fields.status);
+  const missingStatusFollowUp = requiresStatusFollowUp && (!tdForFUT.date || !tdForFUT.time);
+
   const handleChangeStatusSubmit = async () => {
     if (statusSubmissionBusy.current) return;
     try {
@@ -1252,31 +1282,14 @@ const LeadsDetails = () => {
         return;
       }
 
-      if (selectLeadType !== "calling_data") {
-        if (
-          NOTE_REQUIRED_STATUSES.includes(fields.status) &&
-          !formik.values.note?.trim()
-        ) {
-          toast.error(
-            "Note is required for this status.",
-            {},
-            statusToastHost.current,
-          );
-          return;
-        }
+      if (missingStatusNote) {
+        toast.error("Note is required for this status.", {}, statusToastHost.current);
+        return;
+      }
 
-        if (
-          fields?.status &&
-          FOLLOWUP_REQUIRED_STATUSES.includes(fields.status) &&
-          (!tdForFUT?.date || !tdForFUT?.time)
-        ) {
-          toast.error(
-            "Follow up time is required for this status.",
-            {},
-            statusToastHost.current,
-          );
-          return;
-        }
+      if (missingStatusFollowUp) {
+        toast.error("Select both a follow-up date and time for this status.", {}, statusToastHost.current);
+        return;
       }
 
       statusSubmissionBusy.current = true;
@@ -1379,6 +1392,7 @@ const LeadsDetails = () => {
       handleChangeStatusSubmit();
     },
   });
+  const missingStatusNote = requiresStatusNote && !formik.values.note?.trim();
 
   useEffect(() => {
     if (
@@ -1397,8 +1411,18 @@ const LeadsDetails = () => {
   }, [isShortCallFromCall, fields?.status]);
 
   const { data: permission = {} } = useGetUserPermission(user?._id);
+  const assignableRecord = detail?._id ? detail : details;
+  const assignmentType = selectLeadType ?? assignableRecord?.type;
+  const canReassignRecord =
+    !!assignableRecord?._id &&
+    canAssignCrmRecords(permission, assignmentType, user?.role);
 
-  const canEditLead = checkPermission(permission, selectLeadType === "calling_data" ? "CallingData" : "Leads", "edit", user?.role);
+  const canEditLead = checkPermission(
+    permission,
+    selectLeadType === "calling_data" ? "CallingData" : "Leads",
+    "edit",
+    user?.role,
+  );
 
   const handleCall = async (leadId: any) => {
     try {
@@ -1489,15 +1513,7 @@ const LeadsDetails = () => {
 
   // && / || preserve operand values: an empty short-call status otherwise
   // reaches Android accessibilityState.disabled as "" and crashes Fabric.
-  const isSubmitDisabled = (postCallStatusRequired && !fields.status) || Boolean(
-    selectLeadType !== "calling_data" &&
-    ((fields?.status &&
-      NOTE_REQUIRED_STATUSES.includes(fields.status) &&
-      !formik.values.note?.trim()) ||
-      (fields?.status &&
-        FOLLOWUP_REQUIRED_STATUSES.includes(fields.status) &&
-        (!tdForFUT?.date || !tdForFUT?.time))),
-  );
+  const isSubmitDisabled = !fields.status || missingStatusNote || missingStatusFollowUp;
 
   useEffect(() => {
     if (showChangeStatusPopup) {
@@ -1526,6 +1542,16 @@ const LeadsDetails = () => {
     }
   };
   useEffect(() => () => pendingCallOnUnmount.current(), []);
+
+  const enquiries: LeadEnquiry[] = Array.isArray(detail?.enquiries)
+    ? [...detail.enquiries]
+    : [];
+  if (detail?.originalEnquiry) enquiries.unshift(detail.originalEnquiry);
+  enquiries.sort(
+    (a, b) =>
+      (Date.parse(b.createdAt ?? "") || 0) -
+      (Date.parse(a.createdAt ?? "") || 0),
+  );
 
   const hasValidAdditionalQuestionsV2 =
     Array.isArray(detail?.additionalQuestionsV2) &&
@@ -1561,15 +1587,23 @@ const LeadsDetails = () => {
     const isCallingData = selectLeadType === "calling_data";
     return (
       <Container>
-        <Header title={isCallingData ? "Calling Data Info" : "Lead Details"} onBack={handleLeadDetailsBack} />
-        <DetailsLoading label={isCallingData ? "Loading calling data" : "Loading lead details"} />
+        <Header
+          title={isCallingData ? "Calling Data Info" : "Lead Details"}
+          onBack={handleLeadDetailsBack}
+        />
+        <DetailsLoading
+          label={
+            isCallingData ? "Loading calling data" : "Loading lead details"
+          }
+        />
       </Container>
     );
   }
 
   const leadDetailErrorStatus = (leadDetailError as any)?.response?.status;
   const leadDetailUnavailable =
-    !detail?._id || isLeadDetailError && [403, 404].includes(leadDetailErrorStatus);
+    !detail?._id ||
+    (isLeadDetailError && [403, 404].includes(leadDetailErrorStatus));
 
   if (leadDetailUnavailable) {
     const unavailableMessage =
@@ -1630,6 +1664,17 @@ const LeadsDetails = () => {
   // myConsole("canShowCancelBtnnn", canShowCancelBtn);
   return (
     <>
+      <MultipleLeadAssign
+        selected={assignableRecord?._id ? [assignableRecord._id] : []}
+        visible={showAssignModal && canReassignRecord}
+        type={assignmentType}
+        userId={user?._id}
+        role={user?.role}
+        hasPersonal={(detail?.self ?? details?.self) === true}
+        hasDealBooked={(detail?.status ?? details?.status) === "deal_booked"}
+        onClose={() => setShowAssignModal(false)}
+        onAssigned={(message) => toast.success(message)}
+      />
       {activeTab === 1 && (
         <Container>
           <CustomModelMessage
@@ -1774,16 +1819,21 @@ const LeadsDetails = () => {
                         </CustomText>
                       </TouchableOpacity>
                     )}
-                    {/* <TouchableOpacity
-                      style={styles.actionItem}
-                      onPress={() => {
-                        setShowActionsMenu(false);
-                      }}
-                    >
-                      <CustomText style={styles.actionTextItem}>
-                        Reassign Data
-                      </CustomText>
-                    </TouchableOpacity> */}
+                    {canReassignRecord && (
+                      <TouchableOpacity
+                        style={styles.actionItem}
+                        onPress={() => {
+                          setShowActionsMenu(false);
+                          setShowAssignModal(true);
+                        }}
+                      >
+                        <CustomText style={styles.actionTextItem}>
+                          {assignmentType === "calling_data"
+                            ? "Assign Calling Data"
+                            : "Assign Lead"}
+                        </CustomText>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </TouchableWithoutFeedback>
               </View>
@@ -1850,11 +1900,13 @@ const LeadsDetails = () => {
                   ? undefined
                   : () => {
                       setShowChangeStatusPopup(false);
-                      void hitCreateCallLog(
-                        statusSaveProgress.current.statusSaved
-                          ? statusSaveProgress.current.status
-                          : undefined,
-                      );
+                      if (callMeta?.initiatedAt && callMeta?.finishedAt) {
+                        void hitCreateCallLog(
+                          statusSaveProgress.current.statusSaved
+                            ? statusSaveProgress.current.status
+                            : undefined,
+                        );
+                      }
                       FUTModal.closeModal();
                     }
               }
@@ -1862,8 +1914,10 @@ const LeadsDetails = () => {
               scrollableContent
             >
               <ScrollView
-                style={{ flexShrink: 1 }} contentContainerStyle={styles.modalContent}
-                keyboardShouldPersistTaps="handled" nestedScrollEnabled
+                style={{ flexShrink: 1 }}
+                contentContainerStyle={styles.modalContent}
+                keyboardShouldPersistTaps="handled"
+                nestedScrollEnabled
                 pointerEvents={statusLoading ? "none" : "auto"}
               >
                 <CustomText style={styles.title}>Change Status</CustomText>
@@ -1900,10 +1954,7 @@ const LeadsDetails = () => {
                     <View style={{ marginTop: 15 }}>
                       <CustomText style={styles.label}>
                         Follow Up Time{" "}
-                        {fields?.status &&
-                          FOLLOWUP_REQUIRED_STATUSES.includes(
-                            fields.status,
-                          ) && (
+                        {requiresStatusFollowUp && (
                             <CustomText style={{ color: "red" }}> *</CustomText>
                           )}
                       </CustomText>
@@ -1931,8 +1982,7 @@ const LeadsDetails = () => {
                       label={
                         <>
                           Notes
-                          {fields?.status &&
-                            NOTE_REQUIRED_STATUSES.includes(fields.status) && (
+                          {requiresStatusNote && (
                               <CustomText style={{ color: "red" }}>
                                 {" "}
                                 *
@@ -2357,6 +2407,36 @@ const LeadsDetails = () => {
                 />
               </View>
 
+              {enquiries.length > 0 && (
+                <View style={styles.card}>
+                  <Text style={styles.sectionTitle}>Enquiry History</Text>
+                  <View style={styles.divider} />
+                  {enquiries.map((enquiry, index) => (
+                    <View key={enquiry._id ?? index} style={styles.enquiryRow}>
+                      <View style={styles.enquiryHeader}>
+                        <Text style={styles.enquiryProject}>
+                          {enquiry.projectName?.trim() ||
+                            "Project not recorded"}
+                        </Text>
+                        <Text
+                          style={[styles.questionDateText, styles.enquiryDate]}
+                        >
+                          {enquiry.createdAt &&
+                          moment(enquiry.createdAt).isValid()
+                            ? moment(enquiry.createdAt).format(
+                                "DD MMM YYYY, hh:mm A",
+                              )
+                            : "Date not recorded"}
+                        </Text>
+                      </View>
+                      <Text style={styles.enquirySource}>
+                        {enquiry.source?.trim() || "Source not recorded"}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
               {additionalQuestionsData?.length > 0 && (
                 <View style={styles.card}>
                   <Text style={styles.sectionTitle}>Additional Questions</Text>
@@ -2379,9 +2459,14 @@ const LeadsDetails = () => {
                       >
                         <View style={styles.questionGroupHeading}>
                           <Text style={styles.questionProjectTitle}>
-                            {parentIndex + 1}. {getSubmissionProject(detail, item)}
+                            {parentIndex + 1}.{" "}
+                            {getSubmissionProject(detail, item)}
                           </Text>
-                          {!!(item?.submittedAt || item?.createdAt || detail?.createdAt) && (
+                          {!!(
+                            item?.submittedAt ||
+                            item?.createdAt ||
+                            detail?.createdAt
+                          ) && (
                             <Text style={styles.questionDateText}>
                               {moment(
                                 item?.submittedAt ||
@@ -2498,7 +2583,6 @@ const LeadsDetails = () => {
                   value={totalNotes}
                 />
               </View>
-
             </View>
           </ScrollView>
         </Container>
@@ -2542,7 +2626,11 @@ const LeadsDetails = () => {
             contentContainerStyle={{ paddingBottom: 100 }}
             refreshControl={
               <RefreshControl
-                refreshing={isRefetching && !notesHistory.isPending && !notesHistory.isFetchingNextPage}
+                refreshing={
+                  isRefetching &&
+                  !notesHistory.isPending &&
+                  !notesHistory.isFetchingNextPage
+                }
                 onRefresh={() => refetchLeadDetail({ cancelRefetch: false })}
               />
             }
@@ -2883,10 +2971,10 @@ const styles = StyleSheet.create({
   },
 
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#fff",
     borderRadius: 20,
     paddingHorizontal: 12,
-    paddingVertical: 16,
+    paddingVertical: 12,
     marginBottom: 20,
     shadowColor: "#000",
     shadowOpacity: 0.05,
@@ -2979,7 +3067,7 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: "#E6EAF0",
-    marginVertical: 16,
+    marginVertical: 12,
   },
 
   infoRow: {
@@ -3112,11 +3200,38 @@ const styles = StyleSheet.create({
     borderBottomColor: "#EEF2F6",
   },
 
+  enquiryRow: {
+    gap: 4,
+    paddingVertical: 10,
+  },
+  enquiryHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  enquiryProject: {
+    flex: 1,
+    color: "#2F3A4A",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  enquirySource: {
+    color: "#475569",
+    fontSize: 13,
+  },
+  enquiryDate: {
+    flexShrink: 0,
+    alignSelf: "flex-start",
+    textAlign: "right",
+    paddingTop: 2,
+  },
+
   questionGroupCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 12,
     paddingHorizontal: 12,
-    marginBottom: 10,
+    marginBottom: 8,
     // borderWidth: 1,
     // borderColor: "#E9EEF5",
   },

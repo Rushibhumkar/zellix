@@ -3,8 +3,6 @@ import * as Yup from "yup";
 import { parsePhoneNumber } from "libphonenumber-js";
 import { isLive } from "../services/authApi/axiosInstance";
 
-const whatsappRegex = /^(\+?\d{1,4}[\s-]?)?(\(?\d{2,4}\)?[\s-]?)?\d{6,12}$/;
-
 export const LoginSchema = Yup.object().shape({
   email: Yup.string()
     .required("Email is required")
@@ -53,7 +51,9 @@ export const AddUsersSchema = Yup.object().shape({
   email: Yup.string()
     .email("Invalid email address")
     .required("Email Address is required"),
-  role: Yup.string().oneOf([...ROLE_VALUES], "Invalid role").required("Role is required"),
+  role: Yup.string()
+    .oneOf([...ROLE_VALUES], "Invalid role")
+    .required("Role is required"),
 });
 
 export const teamLeadSchema = Yup.object().shape({
@@ -96,25 +96,27 @@ export const addBookingSchema = Yup.object().shape({
   //  paymentProof2:  Yup.string().required("Field is required"),
 });
 
+const optionalCrmText = () =>
+  Yup.string()
+    .transform((value) => value?.trim() || undefined)
+    .notRequired();
+
 const singleLeadFields = {
   type: Yup.string().required("Type is required"),
-  name: Yup.string().trim().notRequired(),
-  clientName: Yup.string().trim().required("Client Name is Required"),
-  clientMobile: Yup.string()
+  source: optionalCrmText().min(3, "Source must contain at least 3 characters"),
+  name: optionalCrmText().min(3, "Project must contain at least 3 characters"),
+  clientName: Yup.string()
     .trim()
-    .test("valid-mobile", "Enter a valid mobile number", (value) => {
-      if (!value) return true;
-      return String(value).replace(/\D/g, "").length >= 5;
-    })
-    .notRequired(),
-  clientEmail: Yup.string().trim().email("Invalid email format").notRequired(),
-  whatsapp: Yup.string()
-    .trim()
-    .matches(whatsappRegex, {
-      message: "Enter a valid WhatsApp number",
-      excludeEmptyString: true,
-    })
-    .notRequired(),
+    .min(3, "Client name must contain at least 3 characters")
+    .required("Client Name is Required"),
+  clientMobile: optionalCrmText()
+    .transform((value) => (/^\d+-$/u.test(value ?? "") ? undefined : value))
+    .matches(/^(?:\d+-)?\d{5,}$/u, "Enter a valid mobile number"),
+  clientEmail: optionalCrmText().email("Invalid email format"),
+  whatsapp: optionalCrmText().matches(
+    /^\+?\d{5,}$/u,
+    "Enter at least 5 digits for WhatsApp",
+  ),
 };
 
 const requireOneLeadContact = (schema: Yup.AnyObjectSchema) =>
@@ -141,7 +143,7 @@ export const addSingleLeadSchema = requireOneLeadContact(
 export const addSingleLeadWithSrManagerSchema = requireOneLeadContact(
   Yup.object().shape({
     ...singleLeadFields,
-    srManager: Yup.string().required("Sr Manager is Required"),
+    srManager: Yup.string().required("User is required"),
   }),
 );
 
@@ -174,8 +176,7 @@ export const addMeetingSchema = Yup.object().shape({
   status: Yup.string().required("Field required"),
   lead: Yup.string().required("Field required"),
   self: Yup.boolean().required(),
-  agents: Yup.array()
-    .of(Yup.string()),
+  agents: Yup.array().of(Yup.string()),
 });
 export const addExpenseSchema = Yup.object().shape({
   expenseCategory: Yup.string().required("Expense Category required"),

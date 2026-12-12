@@ -1,3 +1,4 @@
+import { hasCrmCreatePermission } from "../../utils/crmLeadCreate";
 import {
   useFocusEffect,
   useIsFocused,
@@ -36,7 +37,7 @@ import DeleteModel from "../../myComponents/DeleteModel";
 import SearchBar from "../../myComponents/SearchBar/SearchBar";
 import { color } from "../../const/color";
 import SkeletonLoadingLead from "../../components/Leads/SkeletonLoadingLead/SkeletonLoadingLead";
-import MultipleLeadAssign from "./MultipleLeadAssign";
+import MultipleLeadAssign, { canAssignCrmRecords } from "./MultipleLeadAssign";
 import QuickStatusSheet from "./component/QuickStatusSheet";
 import { roleEnum, statusColorObj, statusObj } from "../../utils/data";
 import { useGetLead } from "../../hooks/useCRMgetQuerry";
@@ -75,7 +76,9 @@ const AllLeads = () => {
   const toast = useAppToast();
   const [showSearch, setShowSearch] = useState(false);
   const pendingClaims = React.useRef(new Set<string>());
-  const [claimingLeadIds, setClaimingLeadIds] = useState<ReadonlySet<string>>(new Set());
+  const [claimingLeadIds, setClaimingLeadIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [quickActionLead, setQuickActionLead] = useState<any>(null);
 
@@ -97,9 +100,20 @@ const AllLeads = () => {
   const navigation = useNavigation();
   const route = useRoute();
   const params: any = route?.params;
-  const { data: permission = {}, isLoading: permissionLoading } = useGetUserPermission(user?._id);
-  const canViewLeads = checkPermission(permission, "Leads", "sidebar", user?.role);
-  const canViewCallingData = checkPermission(permission, "CallingData", "sidebar", user?.role);
+  const { data: permission = {}, isLoading: permissionLoading } =
+    useGetUserPermission(user?._id);
+  const canViewLeads = checkPermission(
+    permission,
+    "Leads",
+    "sidebar",
+    user?.role,
+  );
+  const canViewCallingData = checkPermission(
+    permission,
+    "CallingData",
+    "sidebar",
+    user?.role,
+  );
 
   const isFocused = useIsFocused();
 
@@ -108,7 +122,6 @@ const AllLeads = () => {
   const [filteredData, setFilteredData] = useState(copyLead);
   const [searchValue, setSearchValue] = useState("");
 
-  const [showHeaderActions, setShowHeaderActions] = useState(false);
   const flatListRef = React.useRef<FlatList>(null);
   const [selectionMode, setSelectionMode] = useState(false);
   const [focusSearch, setFocusSearch] = useState(false);
@@ -127,13 +140,17 @@ const AllLeads = () => {
   const [selectLeadType, setSelectLeadType] = useState(
     params?.tabType ?? params?.item?.type ?? "lead",
   );
-  const canViewSelectedCollection = selectLeadType === "calling_data" ? canViewCallingData : canViewLeads;
+  const canViewSelectedCollection =
+    selectLeadType === "calling_data" ? canViewCallingData : canViewLeads;
   const [openLeadTypeModal, setOpenLeadTypeModal] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("all");
   const [selectedFolderId, setSelectedFolderId] = useState("");
   const [folderModalVisible, setFolderModalVisible] = useState(false);
-  const { data: leadFolders = [], isSuccess: foldersLoaded } = useLeadFolders(selectLeadType, canViewSelectedCollection);
+  const { data: leadFolders = [], isSuccess: foldersLoaded } = useLeadFolders(
+    selectLeadType,
+    canViewSelectedCollection,
+  );
   const selectedFolder = leadFolders.find(
     (folder: any) => folder._id === selectedFolderId,
   );
@@ -146,7 +163,8 @@ const AllLeads = () => {
   }, [navigation, params?.clearRSVPSelection]);
 
   useEffect(() => {
-    if (foldersLoaded && selectedFolderId && !selectedFolder) setSelectedFolderId("");
+    if (foldersLoaded && selectedFolderId && !selectedFolder)
+      setSelectedFolderId("");
   }, [foldersLoaded, selectedFolder, selectedFolderId]);
   //get Query
   const {
@@ -175,10 +193,10 @@ const AllLeads = () => {
     ...(dashboardMyLeads && { individual: true }),
   });
 
-  const todaysTasksComingSoon = selectedFolderId === "todays-tasks" && (
-    selectedFolder?.state === "coming_soon" ||
-    (leadError as any)?.response?.data?.code === "TODAY_TASKS_COMING_SOON"
-  );
+  const todaysTasksComingSoon =
+    selectedFolderId === "todays-tasks" &&
+    (selectedFolder?.state === "coming_soon" ||
+      (leadError as any)?.response?.data?.code === "TODAY_TASKS_COMING_SOON");
 
   const hasActiveFilter =
     !!leadQueryKey ||
@@ -189,14 +207,6 @@ const AllLeads = () => {
   const handleSelect = (id) => {
     if (!id) return;
 
-    if (!selectionMode) {
-      // Entering selection mode via long-press deep in the list — the action
-      // bar (assign/delete/folder) only renders when showHeaderActions is
-      // false, so force it visible immediately without moving the list
-      // (the onScroll handler below keeps it visible for the rest of the
-      // selection, so no scroll-to-top is needed here).
-      setShowHeaderActions(false);
-    }
     setSelectionMode(true);
 
     setSelected((previousSelected) =>
@@ -213,9 +223,10 @@ const AllLeads = () => {
   const handleDeleteLead = async () => {
     setIsLoading(true);
     try {
-      let res = selectLeadType === "calling_data"
-        ? await deleteCallingData(selected)
-        : await deleteLead(selected, "lead");
+      let res =
+        selectLeadType === "calling_data"
+          ? await deleteCallingData(selected)
+          : await deleteLead(selected, "lead");
       // await dispatch(getAllLeadFunc());
       queryClient.invalidateQueries({
         queryKey: [queryKeyCRM.getLead],
@@ -283,7 +294,12 @@ const AllLeads = () => {
 
   const onEndReach = () => {
     if (todaysTasksComingSoon) return;
-    if (hasNextPage && !leadsFetching && !leadLoadError && leadData?.length > 0) {
+    if (
+      hasNextPage &&
+      !leadsFetching &&
+      !leadLoadError &&
+      leadData?.length > 0
+    ) {
       fetchNextPage && fetchNextPage();
     }
   };
@@ -300,8 +316,14 @@ const AllLeads = () => {
       setRefreshing(false);
     }
   };
-  const permissionModule = selectLeadType === "calling_data" ? "CallingData" : "Leads";
-  const canAddLead = checkPermission(permission, permissionModule, "add", user?.role);
+  const permissionModule =
+    selectLeadType === "calling_data" ? "CallingData" : "Leads";
+  const canAddLead = hasCrmCreatePermission(
+    permission,
+    selectLeadType,
+    "add",
+    user?.role,
+  );
 
   const canDeleteLead = checkPermission(
     permission,
@@ -309,18 +331,14 @@ const AllLeads = () => {
     "delete",
     user?.role,
   );
-  const canAssignLead = checkPermission(
+  const canAssignLead = canAssignCrmRecords(
     permission,
-    permissionModule,
-    "assign",
+    selectLeadType,
     user?.role,
   );
-  const canLeadPoolManagement = selectLeadType === "lead" && checkPermission(
-    permission,
-    "Leads",
-    "leadPoolManagement",
-    user?.role,
-  );
+  const canLeadPoolManagement =
+    selectLeadType === "lead" &&
+    checkPermission(permission, "Leads", "leadPoolManagement", user?.role);
   const canViewProjects = checkPermission(
     permission,
     permissionModule,
@@ -381,12 +399,14 @@ const AllLeads = () => {
     setSelectLeadType(tab);
   };
 
-  useFocusEffect(useCallback(() => {
-    if (selectedFolderId === "todays-tasks") {
-      void queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getLead] });
-    }
-    void queryClient.invalidateQueries({ queryKey: ["leadFolders"] });
-  }, [queryClient, selectedFolderId]));
+  useFocusEffect(
+    useCallback(() => {
+      if (selectedFolderId === "todays-tasks") {
+        void queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getLead] });
+      }
+      void queryClient.invalidateQueries({ queryKey: ["leadFolders"] });
+    }, [queryClient, selectedFolderId]),
+  );
 
   const handleFolderChange = (folderId: string) => {
     setSelectedFolderId(folderId);
@@ -411,7 +431,9 @@ const AllLeads = () => {
       toast.success(res?.data?.message || "Status updated successfully");
 
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getLeadDetailById, id] }),
+        queryClient.invalidateQueries({
+          queryKey: [queryKeyCRM.getLeadDetailById, id],
+        }),
         queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getLead] }),
       ]);
     } catch (err) {
@@ -447,9 +469,13 @@ const AllLeads = () => {
   useEffect(() => {
     if (!params?.claimReminderId) return;
     dispatch(setLeadQueryKey(null));
-    setSelectedFolderId(""); setSelectedStatus("all");
-    setSearchValue(""); setDebouncedSearch("");
-    setSelectionMode(false); setSelected([]); setCameFromDashboard(false);
+    setSelectedFolderId("");
+    setSelectedStatus("all");
+    setSearchValue("");
+    setDebouncedSearch("");
+    setSelectionMode(false);
+    setSelected([]);
+    setCameFromDashboard(false);
     void queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getLead] });
   }, [params?.claimReminderId]);
 
@@ -498,39 +524,43 @@ const AllLeads = () => {
 
   // console.log("selectleadtypeseuseeffecrt", selectLeadType);
 
-  const filteredLeadData =
-    todaysTasksComingSoon ? [] : selectedStatus === "all"
+  const filteredLeadData = todaysTasksComingSoon
+    ? []
+    : selectedStatus === "all"
       ? leadData
       : leadData?.filter((item) => item?.status === selectedStatus);
-  const visibleLeadIds: string[] = (filteredLeadData || []).map((lead: any) => lead._id);
-  const allVisibleSelected = visibleLeadIds.length > 0 && visibleLeadIds.every((id) => selected.includes(id));
+  const visibleLeadIds: string[] = (filteredLeadData || []).map(
+    (lead: any) => lead._id,
+  );
+  const allVisibleSelected =
+    visibleLeadIds.length > 0 &&
+    visibleLeadIds.every((id) => selected.includes(id));
 
   const exitSelection = useCallback(() => {
     setSelected([]);
     setSelectionMode(false);
   }, []);
 
-  useFocusEffect(useCallback(() => {
-    if (!selectionMode) return;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      exitSelection();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [selectionMode, exitSelection]));
+  useFocusEffect(
+    useCallback(() => {
+      if (!selectionMode) return;
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          exitSelection();
+          return true;
+        },
+      );
+      return () => subscription.remove();
+    }, [selectionMode, exitSelection]),
+  );
 
   useEffect(() => {
     exitSelection();
   }, [selectedStatus, exitSelection]);
-  const selectedHasDealBookedLead = selected.some((leadId) =>
-    (leadData || []).some(
-      (lead: any) =>
-        String(lead?._id) === String(leadId) &&
-        lead?.status === "deal_booked",
-    ),
+  const selectedRecords = (leadData || []).filter((lead: any) =>
+    selected.includes(lead?._id),
   );
-  const canAssignSelectedLeads =
-    user?.role === roleEnum.sup_admin || !selectedHasDealBookedLead;
 
   const openLeadRSVPInvitation = () => {
     const isAdmin = [roleEnum.sup_admin, roleEnum.sub_admin].includes(
@@ -591,7 +621,6 @@ const AllLeads = () => {
         showActions={true}
         moduleName={"lead"}
         showSearch={showSearch}
-        // showActions={showHeaderActions}
         onPressSearch={() => {
           flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
           setShowSearch((prev) => !prev);
@@ -645,50 +674,74 @@ const AllLeads = () => {
       <CustomSnackBar snackbar={snackBar} setSnackbar={setSnackBar} />
       {!permissionLoading && canViewSelectedCollection ? (
         <Container>
-          {!showHeaderActions && (
-            <TitleWithAddDelete
-              arrLength={selected?.length}
-              isWithAnimation
-              title={
-                selectLeadType === "calling_data" ? "Calling Data" : "Leads"
-              }
-              showAddBtn={false}
-              onPressToDelete={
-                (canDeleteLead && user?.role === roleEnum.sub_admin) ||
-                user?.role === roleEnum.sup_admin
-                  ? toggleModal
-                  : false
-              }
-              onPressToAssignLead={
-                canAssignLead && !isAgent && canAssignSelectedLeads
-                  ? () => toggleModalAssignLead()
-                  : false
-              }
-              onPressToInvite={
-                selectLeadType === "lead" && selected?.length
-                  ? openLeadRSVPInvitation
-                  : undefined
-              }
-              onPressToFolder={
-                selected?.length ? () => setFolderModalVisible(true) : undefined
-              }
-            />
-          )}
+          <TitleWithAddDelete
+            arrLength={selected?.length}
+            isWithAnimation
+            title={selectLeadType === "calling_data" ? "Calling Data" : "Leads"}
+            showAddBtn={false}
+            onPressToDelete={
+              (canDeleteLead && user?.role === roleEnum.sub_admin) ||
+              user?.role === roleEnum.sup_admin
+                ? toggleModal
+                : false
+            }
+            onPressToAssignLead={
+              canAssignLead && selected.length > 0
+                ? () => toggleModalAssignLead()
+                : false
+            }
+            onPressToInvite={
+              selectLeadType === "lead" && selected?.length
+                ? openLeadRSVPInvitation
+                : undefined
+            }
+            onPressToFolder={
+              selected?.length ? () => setFolderModalVisible(true) : undefined
+            }
+          />
 
           {selectionMode && canSelectLeads && (
             <View style={styles.selectionBar}>
               <Pressable
                 accessibilityRole="checkbox"
                 accessibilityLabel="Select all loaded leads"
-                accessibilityState={{ checked: allVisibleSelected ? true : selected.length > 0 ? "mixed" : false }}
-                onPress={() => setSelected(allVisibleSelected ? [] : visibleLeadIds)}
+                accessibilityState={{
+                  checked: allVisibleSelected
+                    ? true
+                    : selected.length > 0
+                      ? "mixed"
+                      : false,
+                }}
+                onPress={() =>
+                  setSelected(allVisibleSelected ? [] : visibleLeadIds)
+                }
                 style={styles.selectAllButton}
               >
-                <Feather name={allVisibleSelected ? "check-square" : selected.length > 0 ? "minus-square" : "square"} size={22} color="#2E67BE" />
-                <CustomText style={styles.selectionText}>Select all loaded ({visibleLeadIds.length})</CustomText>
+                <Feather
+                  name={
+                    allVisibleSelected
+                      ? "check-square"
+                      : selected.length > 0
+                        ? "minus-square"
+                        : "square"
+                  }
+                  size={22}
+                  color="#2E67BE"
+                />
+                <CustomText style={styles.selectionText}>
+                  Select all loaded ({visibleLeadIds.length})
+                </CustomText>
               </Pressable>
-              <CustomText style={styles.selectionCount}>{selected.length} selected</CustomText>
-              <Pressable accessibilityRole="button" accessibilityLabel="Exit selection" onPress={exitSelection} hitSlop={8} style={{ padding: 6 }}>
+              <CustomText style={styles.selectionCount}>
+                {selected.length} selected
+              </CustomText>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Exit selection"
+                onPress={exitSelection}
+                hitSlop={8}
+                style={{ padding: 6 }}
+              >
                 <Feather name="x" size={22} color="#475569" />
               </Pressable>
             </View>
@@ -737,8 +790,9 @@ const AllLeads = () => {
                   canSelectLeads
                     ? () => {
                         setSelectionMode(true);
-                        setShowHeaderActions(false);
-                        setSelected((ids) => ids.includes(item._id) ? ids : [...ids, item._id]);
+                        setSelected((ids) =>
+                          ids.includes(item._id) ? ids : [...ids, item._id],
+                        );
                       }
                     : () => setQuickActionLead(item)
                 }
@@ -781,48 +835,60 @@ const AllLeads = () => {
                   />
                 </Animated.View>
 
-                <View style={styles.container}>
-                  {canViewLeads && <TouchableOpacity
-                    style={[
-                      styles.tab,
-                      selectLeadType === "lead" && styles.activeTab,
-                    ]}
-                    onPress={() => handleTab("lead")}
-                  >
-                    <CustomText
-                      style={[
-                        styles.tabText,
-                        selectLeadType === "lead" && styles.activeText,
-                      ]}
-                    >
-                      Leads
-                    </CustomText>
-                  </TouchableOpacity>}
-                  {canViewCallingData && <TouchableOpacity
-                    style={[
-                      styles.tab,
-                      selectLeadType === "calling_data" && styles.activeTab,
-                    ]}
-                    onPress={() => handleTab("calling_data")}
-                  >
-                    <CustomText
-                      style={[
-                        styles.tabText,
-                        selectLeadType === "calling_data" && styles.activeText,
-                      ]}
-                    >
-                      Calling Data
-                    </CustomText>
-                  </TouchableOpacity>}
-                </View>
+                {selected.length === 0 && (
+                  <>
+                    <View style={styles.container}>
+                      {canViewLeads && (
+                        <TouchableOpacity
+                          style={[
+                            styles.tab,
+                            selectLeadType === "lead" && styles.activeTab,
+                          ]}
+                          onPress={() => handleTab("lead")}
+                        >
+                          <CustomText
+                            style={[
+                              styles.tabText,
+                              selectLeadType === "lead" && styles.activeText,
+                            ]}
+                          >
+                            Leads
+                          </CustomText>
+                        </TouchableOpacity>
+                      )}
+                      {canViewCallingData && (
+                        <TouchableOpacity
+                          style={[
+                            styles.tab,
+                            selectLeadType === "calling_data" &&
+                              styles.activeTab,
+                          ]}
+                          onPress={() => handleTab("calling_data")}
+                        >
+                          <CustomText
+                            style={[
+                              styles.tabText,
+                              selectLeadType === "calling_data" &&
+                                styles.activeText,
+                            ]}
+                          >
+                            Calling Data
+                          </CustomText>
+                        </TouchableOpacity>
+                      )}
+                    </View>
 
-                <LeadFolderBar
-                  type={selectLeadType}
-                  selectedFolderId={selectedFolderId}
-                  selectedFolderLeadCount={todaysTasksComingSoon ? null : totalCount}
-                  onChangeFolder={handleFolderChange}
-                  onManage={() => setFolderModalVisible(true)}
-                />
+                    <LeadFolderBar
+                      type={selectLeadType}
+                      selectedFolderId={selectedFolderId}
+                      selectedFolderLeadCount={
+                        todaysTasksComingSoon ? null : totalCount
+                      }
+                      onChangeFolder={handleFolderChange}
+                      onManage={() => setFolderModalVisible(true)}
+                    />
+                  </>
+                )}
                 {/* {!!selectedFolder && (
                   <View
                     style={[
@@ -911,52 +977,72 @@ const AllLeads = () => {
             ListHeaderComponentStyle={{ paddingTop: 5 }}
             ListEmptyComponent={
               todaysTasksComingSoon ? (
-                <View accessibilityLiveRegion="polite" style={styles.comingSoonCard}>
+                <View
+                  accessibilityLiveRegion="polite"
+                  style={styles.comingSoonCard}
+                >
                   <View style={styles.comingSoonIcon}>
                     <Feather name="clock" size={28} color="#2E67BE" />
                   </View>
-                  <CustomText style={styles.comingSoonTitle}>Coming soon</CustomText>
+                  <CustomText style={styles.comingSoonTitle}>
+                    Coming soon
+                  </CustomText>
                   <CustomText style={styles.comingSoonDescription}>
                     Today’s Tasks will be available soon.
                   </CustomText>
                 </View>
-              ) : loading ? <SkeletonLoadingLead /> : leadLoadError ? (
-                <LeadReadRetry error={leadError} busy={leadsFetching} message="Leads couldn’t load. Please retry." onRetry={() => { void refetchLeads(); }} />
-              ) : <NoDataFound />
+              ) : loading ? (
+                <SkeletonLoadingLead />
+              ) : leadLoadError ? (
+                <LeadReadRetry
+                  error={leadError}
+                  busy={leadsFetching}
+                  message="Leads couldn’t load. Please retry."
+                  onRetry={() => {
+                    void refetchLeads();
+                  }}
+                />
+              ) : (
+                <NoDataFound />
+              )
             }
             onEndReached={onEndReach}
             onEndReachedThreshold={0.5}
             ListFooterComponent={
-              todaysTasksComingSoon ? null : leadData?.length > 0 && (isFetchNextPageError || isRefetchError) ? (
-                <LeadReadRetry error={leadError} busy={leadsFetching} message={isFetchNextPageError ? "More leads couldn’t load. Please retry." : "Leads couldn’t refresh. Your loaded leads are still available."}
-                  onRetry={() => { if (isFetchNextPageError) void fetchNextPage(); else void refetchLeads(); }} />
-              ) : isFetchingNextPage && (
-                <ActivityIndicator
-                  size={"small"}
-                  color={color.mainTxtColor}
-                  style={{ marginTop: 12 }}
+              todaysTasksComingSoon ? null : leadData?.length > 0 &&
+                (isFetchNextPageError || isRefetchError) ? (
+                <LeadReadRetry
+                  error={leadError}
+                  busy={leadsFetching}
+                  message={
+                    isFetchNextPageError
+                      ? "More leads couldn’t load. Please retry."
+                      : "Leads couldn’t refresh. Your loaded leads are still available."
+                  }
+                  onRetry={() => {
+                    if (isFetchNextPageError) void fetchNextPage();
+                    else void refetchLeads();
+                  }}
                 />
+              ) : (
+                isFetchingNextPage && (
+                  <ActivityIndicator
+                    size={"small"}
+                    color={color.mainTxtColor}
+                    style={{ marginTop: 12 }}
+                  />
+                )
               )
             }
             refreshControl={
-              selectionMode ? undefined : <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+              selectionMode ? undefined : (
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+              )
             }
-            onScroll={(e) => {
-              // Don't let scroll auto-hide the action bar while a selection
-              // is active — it needs to stay reachable (folder/delete/assign)
-              // no matter how far down the list the user has scrolled.
-              if (selectionMode) return;
-              const offsetY = e.nativeEvent.contentOffset.y;
-              const show = offsetY > 180;
-              if (show !== showHeaderActions) {
-                setShowHeaderActions(show);
-              }
-            }}
             removeClippedSubviews={Platform.OS === "android"}
             initialNumToRender={15}
             maxToRenderPerBatch={15}
             windowSize={10}
-            scrollEventThrottle={16}
           />
           <LeadFoldersModal
             key={selectLeadType}
@@ -969,9 +1055,20 @@ const AllLeads = () => {
           />
         </Container>
       ) : (
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24 }}>
-          <CustomText style={{ textAlign: "center", color: color.mainTxtColor }}>
-            {permissionLoading ? "Loading access…" : "You don’t have permission to view this data."}
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            alignItems: "center",
+            padding: 24,
+          }}
+        >
+          <CustomText
+            style={{ textAlign: "center", color: color.mainTxtColor }}
+          >
+            {permissionLoading
+              ? "Loading access…"
+              : "You don’t have permission to view this data."}
           </CustomText>
         </View>
       )}
@@ -984,11 +1081,19 @@ const AllLeads = () => {
       />
       <MultipleLeadAssign
         selected={selected}
-        visible={assignLeadModal}
-        setSelected={setSelected}
-        toggleModal={toggleModalAssignLead}
-        setSnackBar={setSnackBar}
-        toast={toast}
+        visible={assignLeadModal && canAssignLead}
+        type={selectLeadType}
+        userId={user?._id}
+        role={user?.role}
+        hasPersonal={selectedRecords.some((record) => record?.self === true)}
+        hasDealBooked={selectedRecords.some(
+          (record) => record?.status === "deal_booked",
+        )}
+        onClose={() => setAssignLeadModal(false)}
+        onAssigned={(message) => {
+          exitSelection();
+          setSnackBar({ visible: true, text: message, error: false });
+        }}
       />
       <QuickStatusSheet
         visible={selectLeadType === "lead" && !!quickActionLead}
@@ -1034,18 +1139,17 @@ const LeadRowItem = React.memo(
     isClaiming,
   }: any) => {
     const hasDisplayValue = (value: unknown) => {
-      if (value === null || value === undefined || value === false || value === 0)
+      if (
+        value === null ||
+        value === undefined ||
+        value === false ||
+        value === 0
+      )
         return false;
       const normalized = String(value).trim().toLowerCase();
-      return ![
-        "",
-        "restricted",
-        "n/a",
-        "null",
-        "undefined",
-        "—",
-        "-",
-      ].includes(normalized);
+      return !["", "restricted", "n/a", "null", "undefined", "—", "-"].includes(
+        normalized,
+      );
     };
     const displayValue = (value: unknown) =>
       hasDisplayValue(value) ? String(value).trim() : "-";
@@ -1064,7 +1168,9 @@ const LeadRowItem = React.memo(
           delayLongPress={350}
           accessibilityRole={isSelectionMode ? "checkbox" : "button"}
           accessibilityLabel={displayValue(item?.clientName)}
-          accessibilityState={isSelectionMode ? { checked: selected } : undefined}
+          accessibilityState={
+            isSelectionMode ? { checked: selected } : undefined
+          }
           style={[
             styles.mainlistcontainer,
             {
@@ -1082,7 +1188,11 @@ const LeadRowItem = React.memo(
                     ? bgColor
                     : "white",
 
-              borderColor: selected ? "#2E67BE" : item?.isDuplicate ? "#FACC15" : "#E3E8EF",
+              borderColor: selected
+                ? "#2E67BE"
+                : item?.isDuplicate
+                  ? "#FACC15"
+                  : "#E3E8EF",
 
               borderWidth: item?.isDuplicate ? 1.2 : 1,
             },
@@ -1093,7 +1203,11 @@ const LeadRowItem = React.memo(
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <View style={{ width: 24, alignItems: "center" }}>
               {isSelectionMode ? (
-                <Feather name={selected ? "check-square" : "square"} size={21} color={selected ? "#2E67BE" : "#94A3B8"} />
+                <Feather
+                  name={selected ? "check-square" : "square"}
+                  size={21}
+                  color={selected ? "#2E67BE" : "#94A3B8"}
+                />
               ) : index === "S.No" ? (
                 <CustomText
                   style={{
@@ -1205,7 +1319,8 @@ const LeadRowItem = React.memo(
               </CustomText>
             </View>
 
-            {isSelectionMode || isCallingData ? null : statusKey === "assign" || statusKey === "re_assigned" ? (
+            {isSelectionMode || isCallingData ? null : statusKey === "assign" ||
+              statusKey === "re_assigned" ? (
               <TouchableOpacity
                 style={{
                   borderRadius: 8,
@@ -1278,11 +1393,38 @@ const LeadRowItem = React.memo(
 );
 
 const styles = StyleSheet.create({
-  comingSoonCard: { minHeight: 250, margin: 16, padding: 24, alignItems: "center", justifyContent: "center",
-    borderRadius: 18, borderWidth: 1, borderColor: "#E2E8F0", backgroundColor: "#F8FAFC", gap: 12 },
-  comingSoonIcon: { width: 60, height: 60, borderRadius: 30, backgroundColor: "#E8F0FC", alignItems: "center", justifyContent: "center" },
-  comingSoonTitle: { fontSize: 20, fontWeight: "700", color: "#1E293B", textAlign: "center" },
-  comingSoonDescription: { fontSize: 14, lineHeight: 21, color: "#64748B", textAlign: "center" },
+  comingSoonCard: {
+    minHeight: 250,
+    margin: 16,
+    padding: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC",
+    gap: 12,
+  },
+  comingSoonIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "#E8F0FC",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  comingSoonTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#1E293B",
+    textAlign: "center",
+  },
+  comingSoonDescription: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: "#64748B",
+    textAlign: "center",
+  },
   selectionBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -1291,7 +1433,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#EFF6FF",
     gap: 8,
   },
-  selectAllButton: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minHeight: 36 },
+  selectAllButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flex: 1,
+    minHeight: 36,
+  },
   selectionText: { color: "#2E67BE", fontSize: 12, fontWeight: "600" },
   selectionCount: { color: "#475569", fontSize: 12 },
   divider: {
