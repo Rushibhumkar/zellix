@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   PermissionsAndroid,
   Platform,
@@ -13,7 +13,11 @@ import { hasAndroidNativeTabs } from "../../navigation/CRMGlassTabBar";
 import { useDispatch, useSelector } from "react-redux";
 import Card from "../../components/Dashboard/Card";
 import DashbordHeader from "../../components/Dashboard/DashbordHeader";
-import { getData, getDataJson, removeItemValue } from "../../hooks/useAsyncStorage";
+import {
+  getData,
+  getDataJson,
+  removeItemValue,
+} from "../../hooks/useAsyncStorage";
 import Container from "../../myComponents/Container/Container";
 import {
   getAllBookingFunc,
@@ -32,7 +36,11 @@ import BookingMeetingLoader from "../../myComponents/Loader/BookingMeetingLoader
 import { baseURL } from "../../services/authApi/axiosInstance";
 // import CallDetectorManager from "react-native-call-detection";
 import * as Device from "expo-device";
-import { CommonActions, StackActions, useNavigation } from "@react-navigation/native";
+import {
+  CommonActions,
+  StackActions,
+  useNavigation,
+} from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
 import { userDetailHRM } from "../../services/hrmApi/userHrmApi";
 import { logOut } from "../../services/authApi/auth";
@@ -52,6 +60,8 @@ import { checkPermission } from "../../utils/commonFunctions";
 import CallingDataQuality from "../../components/Dashboard/CallingDataQuality";
 import LeadStatusScroller from "../../components/Dashboard/LeadStatusScroller";
 import MeetingStatusScroller from "../../components/Dashboard/MeetingStatusScroller";
+import UpcomingMeetings from "../../components/Dashboard/UpcomingMeetings";
+import TeamDashboard from "../../components/Dashboard/TeamDashboard";
 import BookingStatusScroller from "../../components/Dashboard/BookingStatusScroller";
 import FollowUpsCard from "../../components/Dashboard/FollowUpsCard";
 import { myConsole } from "../../hooks/useConsole";
@@ -147,7 +157,12 @@ const Dashboard = () => {
       console.log("🔴 SOCKET ERROR =>", err?.message);
     });
 
-    return () => { cancelled = true; socket.disconnect(); socket.off("connect"); socket.off("connect_error"); };
+    return () => {
+      cancelled = true;
+      socket.disconnect();
+      socket.off("connect");
+      socket.off("connect_error");
+    };
   }, [reduxUser?.user?._id]);
 
   const ifUserNotOnBoard = async () => {
@@ -389,6 +404,30 @@ const Dashboard = () => {
 
   // const { user } = useSelector(selectUser);
   const { data: permission = {} } = useGetUserPermission(user?._id);
+  const dashboardScrollRef = useRef<ScrollView>(null);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const canViewPerformers = checkPermission(
+    permission,
+    "Dashboard",
+    "topPerformers",
+    user?.role,
+  );
+  const canViewInvitationAnalytics = checkPermission(
+    permission,
+    "Dashboard",
+    "invitationAnalytics",
+    user?.role,
+  );
+  const canViewInactiveUsers = checkPermission(
+    permission,
+    "Dashboard",
+    "inactiveUsers",
+    user?.role,
+  );
+  const canOpenTeam =
+    !!user?._id &&
+    (canViewPerformers || canViewInvitationAnalytics || canViewInactiveUsers);
+  const showTeamDashboard = canOpenTeam && teamOpen;
   // myConsole("dashpermisison", permission);
 
   useEffect(() => {
@@ -572,7 +611,10 @@ const Dashboard = () => {
     user?.role,
   );
   const canViewAttendance = checkPermission(
-    permission, "Attendance", "sidebar", reduxUser.user?.role,
+    permission,
+    "Attendance",
+    "sidebar",
+    reduxUser.user?.role,
   );
 
   return (
@@ -580,93 +622,141 @@ const Dashboard = () => {
       <DashbordHeader />
 
       <ScrollView
+        ref={dashboardScrollRef}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
         contentContainerStyle={{ paddingBottom: 80 }}
       >
         <View style={{ paddingBottom: 160 }}>
-          <>
-            <View
-              style={{
-                padding: 20,
-                flexDirection: "row",
-                flexWrap: "wrap",
-                gap: 20,
-                justifyContent: "space-between",
-              }}
-            >
-              <Card item={dashboardCount} loading={loadingDashboardCount} />
-            </View>
+          {showTeamDashboard ? (
+            <TeamDashboard
+              userId={user._id}
+              refreshing={refreshing}
+              canViewPerformers={canViewPerformers}
+              canViewInvitationAnalytics={canViewInvitationAnalytics}
+              canViewInactiveUsers={canViewInactiveUsers}
+              canViewBookings={canViewBookings}
+            />
+          ) : (
+            <>
+              <View
+                style={{
+                  padding: 20,
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  gap: 20,
+                  justifyContent: "space-between",
+                }}
+              >
+                <Card item={dashboardCount} loading={loadingDashboardCount} />
+              </View>
 
-            <FollowUpsCard onRefresh={refreshing} />
+              <FollowUpsCard onRefresh={refreshing} />
 
-            <LeadStatusScroller />
-            {canViewMeetings && <MeetingStatusScroller />}
-            {canViewBookings && <BookingStatusScroller />}
+              <LeadStatusScroller />
+              {canViewMeetings && <MeetingStatusScroller />}
+              {canViewMeetings && <UpcomingMeetings refreshing={refreshing} />}
+              {canViewBookings && <BookingStatusScroller />}
 
-            {isShowGraphs && (
-              <>
-                {canViewLeadQuality && (
-                  <LeadQualityCard onRefresh={refreshing} />
-                )}
-                {canViewCallingDataQuality && (
-                  <CallingDataQuality onRefresh={refreshing} />
-                )}
-                {canViewLeadProjectWise && (
-                  <LeadProjectCard onRefresh={refreshing} />
-                )}
-                {canViewClosingLeadProjectWise && (
-                  <ClosingLeadProjCard onRefresh={refreshing} />
-                )}
-              </>
-            )}
+              {isShowGraphs && (
+                <>
+                  {canViewLeadQuality && (
+                    <LeadQualityCard onRefresh={refreshing} />
+                  )}
+                  {canViewCallingDataQuality && (
+                    <CallingDataQuality onRefresh={refreshing} />
+                  )}
+                  {canViewLeadProjectWise && (
+                    <LeadProjectCard onRefresh={refreshing} />
+                  )}
+                  {canViewClosingLeadProjectWise && (
+                    <ClosingLeadProjCard onRefresh={refreshing} />
+                  )}
+                </>
+              )}
 
-            {canViewConfirmBusiness && (
-              <GraphData header={"Confirmed Business"} onRefresh={refreshing} />
-            )}
+              {canViewConfirmBusiness && (
+                <GraphData
+                  header={"Confirmed Business"}
+                  onRefresh={refreshing}
+                />
+              )}
 
-            {canViewExpOfInterest && (
-              <GraphData
-                header={"Expression of Interest"}
-                onRefresh={refreshing}
-              />
-            )}
-            {canViewSummary && (
-              <DashboardCard title="Summary" onRefresh={refreshing} />
-            )}
-            {!loadingBookingCount ? (
-              <BookingCard item={bookingCount} />
-            ) : (
-              <BookingMeetingLoader />
-            )}
-            {!loadingMeetingCount ? (
-              <MeetingCard
-                item={meetingCount}
-                // isLoading={loadingMeetingCount}
-              />
-            ) : (
-              <BookingMeetingLoader />
-            )}
-            {canViewCommissionGraph && (
-              <CommissionGraph
-                isLoading={loadingCommissionCount}
-                item={commissionCount}
-              />
-            )}
-          </>
+              {canViewExpOfInterest && (
+                <GraphData
+                  header={"Expression of Interest"}
+                  onRefresh={refreshing}
+                />
+              )}
+              {canViewSummary && (
+                <DashboardCard title="Summary" onRefresh={refreshing} />
+              )}
+              {!loadingBookingCount ? (
+                <BookingCard item={bookingCount} />
+              ) : (
+                <BookingMeetingLoader />
+              )}
+              {!loadingMeetingCount ? (
+                <MeetingCard
+                  item={meetingCount}
+                  // isLoading={loadingMeetingCount}
+                />
+              ) : (
+                <BookingMeetingLoader />
+              )}
+              {canViewCommissionGraph && (
+                <CommissionGraph
+                  isLoading={loadingCommissionCount}
+                  item={commissionCount}
+                />
+              )}
+            </>
+          )}
         </View>
       </ScrollView>
+      {/* {canOpenTeam && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={showTeamDashboard ? "Return to Dashboard Overview" : "Open Team dashboard"}
+          accessibilityState={{ selected: showTeamDashboard }}
+          activeOpacity={0.85}
+          onPress={() => {
+            dashboardScrollRef.current?.scrollTo({ y: 0, animated: false });
+            setTeamOpen((open) => !open);
+          }}
+          style={{
+            position: "absolute",
+            right: 12,
+            bottom: floatingButtonBottom + 112,
+            width: 48,
+            height: 48,
+            borderRadius: 24,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: showTeamDashboard ? "#1E3A5F" : "#2E67BE",
+            elevation: 6,
+            shadowColor: "#2E67BE",
+            shadowOpacity: 0.35,
+            shadowRadius: 8,
+            shadowOffset: { width: 0, height: 4 },
+          }}
+        >
+          <Feather name={showTeamDashboard ? "grid" : "users"} size={22} color="#FFFFFF" />
+        </TouchableOpacity>
+      )} */}
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Search"
         activeOpacity={0.85}
         onPress={() => navigate("UnifiedSearch")}
         style={{
           position: "absolute",
-          right: 20,
-          bottom: floatingButtonBottom + 68,
-          width: 54,
-          height: 54,
-          borderRadius: 27,
+          right: 12,
+          bottom: floatingButtonBottom + 56,
+          width: 48,
+          height: 48,
+          borderRadius: 24,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: "#2E67BE",
@@ -677,24 +767,31 @@ const Dashboard = () => {
           shadowOffset: { width: 0, height: 4 },
         }}
       >
-        <Feather name="search" size={24} color="#FFFFFF" />
+        <Feather name="search" size={22} color="#FFFFFF" />
       </TouchableOpacity>
       {canViewAttendance && (
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Open attendance"
           activeOpacity={0.85}
-          onPress={() => dispatchNav(StackActions.push("HRManagementStack", {
-            screen: "AttendanceStack",
-            params: { screen: "AllAttendance", params: { entrySource: "crm-dashboard-shortcut" } },
-          }))}
+          onPress={() =>
+            dispatchNav(
+              StackActions.push("HRManagementStack", {
+                screen: "AttendanceStack",
+                params: {
+                  screen: "AllAttendance",
+                  params: { entrySource: "crm-dashboard-shortcut" },
+                },
+              }),
+            )
+          }
           style={{
             position: "absolute",
-            right: 20,
+            right: 12,
             bottom: floatingButtonBottom,
-            width: 54,
-            height: 54,
-            borderRadius: 27,
+            width: 48,
+            height: 48,
+            borderRadius: 24,
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: "#2E67BE",
@@ -705,7 +802,7 @@ const Dashboard = () => {
             shadowOffset: { width: 0, height: 4 },
           }}
         >
-          <Feather name="calendar" size={24} color="#FFFFFF" />
+          <Feather name="calendar" size={22} color="#FFFFFF" />
         </TouchableOpacity>
       )}
     </Container>

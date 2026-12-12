@@ -1,6 +1,5 @@
 // src/components/Dashboard/DashbordHeader.tsx
 import { useGetNotificationInCRM } from "../../hooks/useGetQuerryHRM";
-import useLocalGreeting from "../../hooks/useLocalGreeting";
 import { CommonActions, useNavigation } from "@react-navigation/native";
 import React, { useEffect, useState } from "react";
 import {
@@ -35,7 +34,6 @@ import {
 
 const DashbordHeader = () => {
   const { user } = useSelector(selectUser);
-  const greeting = useLocalGreeting();
 
   const { navigate } = useNavigation();
   const insets = useSafeAreaInsets();
@@ -98,9 +96,6 @@ const DashbordHeader = () => {
         >
           {/* Left Side — User Info */}
           <SlideFadeIn style={styles.leftContainer}>
-            <CustomText style={styles.greeting} numberOfLines={1}>
-              {greeting}
-            </CustomText>
             <View style={styles.nameRoleRow}>
               {isLoading ? (
                 <SkeletonView
@@ -248,10 +243,6 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 8,
     flexShrink: 0,
-  },
-  greeting: {
-    color: "#E0E8FF",
-    fontSize: 12,
   },
   userEmail: {
     color: "#E0E8FF",
