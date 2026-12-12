@@ -25,6 +25,10 @@ interface TAddMeetingEntry {
     expectedEntryId: string;
     expectedVersion: number;
     sourceEntryId: string;
+    clientAddress?: string;
+    clientCity?: string;
+    clientCountry?: string;
+    status?: "schedule" | "conducted";
     scheduleDate: string;
     productPitch?: string;
     meetingMode: 'physical' | 'virtual';

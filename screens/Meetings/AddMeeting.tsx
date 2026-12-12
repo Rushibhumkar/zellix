@@ -313,9 +313,8 @@ const AddMeeting = () => {
             return;
           }
         }
-        let sendData = {
-          ...values,
-          status: value.status,
+        const sendData = {
+          ...value,
           responsibleUserId: undefined,
           ...responsibility,
           self,
@@ -323,7 +322,7 @@ const AddMeeting = () => {
             responsible,
             meetingSupportingMembers(
               responsible,
-              values.agents,
+              value.agents,
               memberQuery.data || [],
               retainedSupportingMembers,
             ),
@@ -353,12 +352,15 @@ const AddMeeting = () => {
             ...responsibility,
             status: sendData.status,
             scheduleDate: tempDa,
-            meetingMode: values.meetingMode,
-            location: values.location,
-            virtualMeetingLink: values.virtualMeetingLink,
-            remarks: values.remarks,
-            productPitch: values.productPitch,
-            coordinates: values.coordinates,
+            meetingMode: value.meetingMode,
+            location: value.location,
+            virtualMeetingLink: value.virtualMeetingLink,
+            remarks: value.remarks,
+            productPitch: value.productPitch,
+            coordinates: value.coordinates,
+            clientAddress: value.clientAddress,
+            clientCity: value.clientCity,
+            clientCountry: value.clientCountry,
             self,
             members: sendData.members,
           });
@@ -380,7 +382,7 @@ const AddMeeting = () => {
             });
           else goBack();
         } else if (isUpdate) {
-          let res = await updateMeeting({
+          const res = await updateMeeting({
             id: data?._id,
             data: {
               ...(assignmentOnly
@@ -392,18 +394,18 @@ const AddMeeting = () => {
               ...(changingResponsible && overdueOverride && { newMeetingStatus: value.status === "conducted" ? "conducted" : "schedule" }),
             },
           });
-          // myConsole("update", resUpdate?.data)
-          // setIsVisible(true);
-          // setMessage(resUpdate?.data);
-          // await dispatch(getAllMeetingFunc());
-          queryClient.invalidateQueries({
-            queryKey: [queryKeyCRM.getMeetingById, data?._id],
-          });
-          queryClient.invalidateQueries({
-            queryKey: [queryKeyCRM.getMeeting],
-          });
-          goBack();
-          // navigate(routeMeeting.AllMeetings);
+          const savedMeetingId = res.data?.meetingId ?? data._id;
+          await Promise.all([
+            ...[...new Set([String(data._id), String(savedMeetingId)])].map((meetingId) =>
+              queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getMeetingById, meetingId] }),
+            ),
+            queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getMeeting] }),
+          ]);
+          if (String(savedMeetingId) !== String(data._id)) {
+            navigate(routeMeeting.MeetingDetails, { item: { _id: savedMeetingId } });
+          } else {
+            goBack();
+          }
           toast.success(meetingSuccess(res, "Meeting updated"));
         } else {
           let res = await addMeeting({ ...sendData, requestId });

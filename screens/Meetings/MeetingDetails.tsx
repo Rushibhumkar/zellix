@@ -474,7 +474,7 @@ const MeetingDetails = () => {
 
               {/* Product */}
               <CustomText style={styles.productText}>
-                {latestMeeting?.productPitch || detail?.productPitch || "-"}
+                {(latestMeeting?.productPitch ?? detail?.productPitch) || "-"}
               </CustomText>
 
               {/* Date */}
@@ -582,7 +582,7 @@ const MeetingDetails = () => {
                   Product Pitch
                 </CustomText>
                 <CustomText style={styles.meetingValue}>
-                  {latestMeeting?.productPitch || detail?.productPitch || "-"}
+                  {(latestMeeting?.productPitch ?? detail?.productPitch) || "-"}
                 </CustomText>
               </View>
 
