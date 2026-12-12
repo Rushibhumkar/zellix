@@ -93,7 +93,9 @@ export default function App() {
 
         const notData = response?.notification?.request?.content?.data;
         if (queueLeadClaimReminder(notData)) {
-          void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+          void Notifications.clearLastNotificationResponseAsync().catch(
+            () => {},
+          );
           return;
         }
         if (queueMeetingNotification(notData)) {
@@ -109,6 +111,8 @@ export default function App() {
           navigate("allLead2", {
             screen: "LeadsDetails",
             params: {
+              selectLeadType:
+                notData.type === "calling_data" ? "calling_data" : "lead",
               item: {
                 _id: notData?.id?._id || notData?.id,
               },
@@ -129,7 +133,9 @@ export default function App() {
       if (response) {
         const notData = response?.notification?.request?.content?.data;
         if (queueLeadClaimReminder(notData)) {
-          void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+          void Notifications.clearLastNotificationResponseAsync().catch(
+            () => {},
+          );
           return;
         }
         if (queueMeetingNotification(notData)) {
@@ -146,6 +152,8 @@ export default function App() {
             navigate("allLead2", {
               screen: "LeadsDetails",
               params: {
+                selectLeadType:
+                  notData.type === "calling_data" ? "calling_data" : "lead",
                 item: {
                   _id: notData?.id?._id || notData?.id,
                 },
