@@ -48,13 +48,19 @@ const AppInstructionPopup = () => {
         if (!active) return;
 
         // if user opted out for this exact version, don't show again
-        if ((stored?.hidden || (data.showOnce && stored?.seen)) && stored?.version === data.version) {
-          myConsole("App instruction hidden by user for version", data.version);
+        if (
+          (stored?.hidden || (data.showOnce && stored?.seen)) &&
+          stored?.version === data.version
+        ) {
+          // myConsole("App instruction hidden by user for version", data.version);
           return;
         }
 
         if (data.showOnce) {
-          await AsyncStorage.setItem(storageKey, JSON.stringify({ seen: true, version: data.version }));
+          await AsyncStorage.setItem(
+            storageKey,
+            JSON.stringify({ seen: true, version: data.version }),
+          );
         }
         if (!active) return;
         setInstruction(data);
@@ -65,17 +71,22 @@ const AppInstructionPopup = () => {
     };
 
     checkInstruction();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [userId, storageKey]);
 
   const handleClose = async () => {
     if ((dontShowChecked || instruction?.showOnce) && instruction?.version) {
       try {
-        await AsyncStorage.setItem(storageKey, JSON.stringify({
-          hidden: dontShowChecked,
-          seen: true,
-          version: instruction.version,
-        }));
+        await AsyncStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            hidden: dontShowChecked,
+            seen: true,
+            version: instruction.version,
+          }),
+        );
       } catch (e) {
         console.log("❌ Failed to store dontShowAgain flag:", e);
       }
@@ -97,7 +108,12 @@ const AppInstructionPopup = () => {
   } = instruction;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={showCrossIcon ? handleClose : () => {}}>
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onRequestClose={showCrossIcon ? handleClose : () => {}}
+    >
       <TouchableWithoutFeedback
         onPress={showCrossIcon ? handleClose : undefined}
       >
