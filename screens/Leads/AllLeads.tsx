@@ -23,6 +23,7 @@ import {
 } from "react-native";
 import { useDispatch, useSelector } from "react-redux";
 import Header from "../../components/Header";
+import LeadSelectionActions, { selectedRecordsLabel } from "../../components/Leads/LeadSelectionActions";
 import { selectUser, setLeadQueryKey } from "../../redux/userSlice";
 import Container from "../../myComponents/Container/Container";
 import TitleWithAddDelete from "../../myComponents/TitleWithAddDelete/TitleWithAddDelete";
@@ -562,6 +563,13 @@ const AllLeads = () => {
     selected.includes(lead?._id),
   );
 
+  const isFullAdmin = [roleEnum.sup_admin, roleEnum.sub_admin].includes(user?.role);
+  const statusLead = selectLeadType === "lead" && selected.length === 1 && selectedRecords.find((lead: any) =>
+    isFullAdmin || String(lead.assign?._id || lead.assign) === String(user?._id),
+  );
+  const canDeleteSelected = user?.role === roleEnum.sup_admin ||
+    (canDeleteLead && user?.role === roleEnum.sub_admin);
+
   const openLeadRSVPInvitation = () => {
     const isAdmin = [roleEnum.sup_admin, roleEnum.sub_admin].includes(
       user?.role,
@@ -674,31 +682,13 @@ const AllLeads = () => {
       <CustomSnackBar snackbar={snackBar} setSnackbar={setSnackBar} />
       {!permissionLoading && canViewSelectedCollection ? (
         <Container>
-          <TitleWithAddDelete
-            arrLength={selected?.length}
-            isWithAnimation
-            title={selectLeadType === "calling_data" ? "Calling Data" : "Leads"}
-            showAddBtn={false}
-            onPressToDelete={
-              (canDeleteLead && user?.role === roleEnum.sub_admin) ||
-              user?.role === roleEnum.sup_admin
-                ? toggleModal
-                : false
-            }
-            onPressToAssignLead={
-              canAssignLead && selected.length > 0
-                ? () => toggleModalAssignLead()
-                : false
-            }
-            onPressToInvite={
-              selectLeadType === "lead" && selected?.length
-                ? openLeadRSVPInvitation
-                : undefined
-            }
-            onPressToFolder={
-              selected?.length ? () => setFolderModalVisible(true) : undefined
-            }
-          />
+          {!selected.length && (
+            <TitleWithAddDelete
+              arrLength={0}
+              title={selectLeadType === "calling_data" ? "Calling Data" : "Leads"}
+              showAddBtn={false}
+            />
+          )}
 
           {selectionMode && canSelectLeads && (
             <View style={styles.selectionBar}>
@@ -732,9 +722,6 @@ const AllLeads = () => {
                   Select all loaded ({visibleLeadIds.length})
                 </CustomText>
               </Pressable>
-              <CustomText style={styles.selectionCount}>
-                {selected.length} selected
-              </CustomText>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Exit selection"
@@ -747,7 +734,7 @@ const AllLeads = () => {
             </View>
           )}
 
-          {selectLeadType === "lead" && canLeadPoolManagement && (
+          {!selected.length && selectLeadType === "lead" && canLeadPoolManagement && (
             <TouchableOpacity
               onPress={() => navigation.navigate("LeadPool")}
               activeOpacity={0.5}
@@ -812,7 +799,7 @@ const AllLeads = () => {
             keyExtractor={(item) => item?._id}
             showsVerticalScrollIndicator={true}
             contentContainerStyle={{
-              paddingBottom: 100,
+              paddingBottom: selected.length ? 12 : 100,
             }}
             ListHeaderComponent={
               <View>
@@ -1044,6 +1031,17 @@ const AllLeads = () => {
             maxToRenderPerBatch={15}
             windowSize={10}
           />
+          {selectionMode && selected.length > 0 && (
+            <LeadSelectionActions
+              count={selected.length}
+              callingData={selectLeadType === "calling_data"}
+              onAssign={canAssignLead ? toggleModalAssignLead : undefined}
+              onStatus={statusLead ? () => setQuickActionLead(statusLead) : undefined}
+              onDelete={canDeleteSelected ? toggleModal : undefined}
+              onInvite={selectLeadType === "lead" ? openLeadRSVPInvitation : undefined}
+              onFolder={() => setFolderModalVisible(true)}
+            />
+          )}
           <LeadFoldersModal
             key={selectLeadType}
             type={selectLeadType}
@@ -1076,6 +1074,7 @@ const AllLeads = () => {
       <DeleteModel
         isLoading={isLoading}
         handleDeleteUser={handleDeleteLead}
+        selectedUser={selectedRecordsLabel(selected.length, selectLeadType === "calling_data").replace(/ selected$/, "")}
         toggleModal={toggleModal}
         modalVisible={modalVisible}
       />
@@ -1441,7 +1440,6 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   selectionText: { color: "#2E67BE", fontSize: 12, fontWeight: "600" },
-  selectionCount: { color: "#475569", fontSize: 12 },
   divider: {
     borderBottomColor: "#2D67C6",
     width: "100%",

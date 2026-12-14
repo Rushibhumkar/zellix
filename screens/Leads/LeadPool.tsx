@@ -1,3 +1,4 @@
+import LeadSelectionActions from "../../components/Leads/LeadSelectionActions";
 import {
   ActivityIndicator,
   FlatList,
@@ -117,18 +118,7 @@ const LeadPool = () => {
         showActions={true}
       />
       <Container>
-        <TitleWithAddDelete
-          arrLength={selected?.length}
-          title="Lead"
-          showAddBtn={false}
-          // onPressToNavigate={() => navigate("AddLeads")}
-          onPressToDelete={canDelete && selected.length > 0
-            ? () => popupModal2.wantDelete({ onConfirm: handleDeleteLeadPool })
-            : false}
-          onPressToAssignLead={canAssign && selected.length > 0
-            ? () => setShowAssignModal(true)
-            : undefined}
-        />
+        {!selected.length && <TitleWithAddDelete arrLength={0} title="Lead" showAddBtn={false} />}
         <FlatList
           data={leadData}
           renderItem={({ item, index }) => {
@@ -163,7 +153,7 @@ const LeadPool = () => {
           keyExtractor={(item) => item?._id}
           showsVerticalScrollIndicator={true}
           contentContainerStyle={{
-            paddingBottom: 100,
+            paddingBottom: selected.length ? 12 : 100,
           }}
           ListHeaderComponent={
             <View>
@@ -198,6 +188,17 @@ const LeadPool = () => {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
           }
         />
+        {selected.length > 0 && (
+          <LeadSelectionActions
+            count={selected.length}
+            onAssign={canAssign ? () => setShowAssignModal(true) : undefined}
+            onDelete={canDelete ? () => popupModal2.wantDelete({
+              title: `Delete ${selected.length} selected lead${selected.length === 1 ? "" : "s"}?`,
+              onConfirm: handleDeleteLeadPool,
+            }) : undefined}
+            onClear={() => setSelected([])}
+          />
+        )}
       </Container>
       <MultipleLeadAssign
         selected={selected}
