@@ -36,7 +36,8 @@ import { myConsole } from "../../hooks/useConsole";
 import { useGetLeadById } from "../../hooks/useCRMgetQuerry";
 import useModal from "../../hooks/useModal";
 import { useLeadHistory } from "../../hooks/useLeadHistory";
-import { getSubmissionProject } from "../../utils/leadSubmissionProject";
+import { getLeadClientInformation } from "../../utils/leadClientInformation";
+import LeadClientInformation from "../../components/Leads/LeadClientInformation";
 import Container from "../../myComponents/Container/Container";
 import DetailsLoading from "../../components/DetailsLoading";
 import CustomBtn from "../../myComponents/CustomBtn/CustomBtn";
@@ -125,66 +126,6 @@ import {
 } from "../../utils/pendingCallStorage";
 import { getAppSettings } from "../../services/rootApi/api";
 import { LeadFoldersModal } from "./component/LeadFolders";
-
-type LeadEnquiry = {
-  _id?: string;
-  projectName?: string;
-  source?: string;
-  createdAt?: string;
-};
-
-const extractStringObj = (input: any) => {
-  try {
-    const parsedInput = typeof input === "string" ? JSON.parse(input) : input;
-
-    // ✅ New Format -> Array
-    if (Array.isArray(parsedInput)) {
-      return parsedInput.map((obj) => {
-        const formattedObj = {};
-        let createdAt = obj?._at || null;
-
-        Object.keys(obj || {}).forEach((key) => {
-          if (key !== "_at") {
-            const formattedKey = key
-              .replace(/_/g, " ")
-              .replace(/[^\w\s]/g, "")
-              .trim();
-
-            formattedObj[formattedKey] = obj[key];
-          }
-        });
-
-        return {
-          questions: formattedObj,
-          createdAt,
-        };
-      });
-    }
-
-    // ✅ Old Format -> Object
-    const result = {};
-
-    for (let key in parsedInput) {
-      if (parsedInput?.hasOwnProperty(key)) {
-        const keyVal = key
-          .replace(/_/g, " ")
-          .replace(/[^\w\s]/g, "")
-          .trim();
-
-        result[keyVal] = parsedInput[key];
-      }
-    }
-
-    return [
-      {
-        questions: result,
-        createdAt: parsedInput?._at || null,
-      },
-    ];
-  } catch (err) {
-    return [];
-  }
-};
 
 const formatDateTime = (date, time) => {
   let d = moment(date).format("DD/MM/YYYY") || "N/A";
@@ -1543,27 +1484,7 @@ const LeadsDetails = () => {
   };
   useEffect(() => () => pendingCallOnUnmount.current(), []);
 
-  const enquiries: LeadEnquiry[] = Array.isArray(detail?.enquiries)
-    ? [...detail.enquiries]
-    : [];
-  if (detail?.originalEnquiry) enquiries.unshift(detail.originalEnquiry);
-  enquiries.sort(
-    (a, b) =>
-      (Date.parse(b.createdAt ?? "") || 0) -
-      (Date.parse(a.createdAt ?? "") || 0),
-  );
-
-  const hasValidAdditionalQuestionsV2 =
-    Array.isArray(detail?.additionalQuestionsV2) &&
-    detail.additionalQuestionsV2.some(
-      (item) => Array.isArray(item?.questions) && item.questions.length > 0,
-    );
-
-  const additionalQuestionsData = hasValidAdditionalQuestionsV2
-    ? detail.additionalQuestionsV2
-    : detail?.additionalQuestions
-      ? extractStringObj(detail.additionalQuestions)
-      : [];
+  const clientInformation = getLeadClientInformation(detail);
 
   const showContactDetails =
     user?.role === roleEnum?.sup_admin || user?.role === roleEnum?.sub_admin;
@@ -2407,141 +2328,9 @@ const LeadsDetails = () => {
                 />
               </View>
 
-              {enquiries.length > 0 && (
+              {clientInformation.length > 0 && (
                 <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Enquiry History</Text>
-                  <View style={styles.divider} />
-                  {enquiries.map((enquiry, index) => (
-                    <View key={enquiry._id ?? index} style={styles.enquiryRow}>
-                      <View style={styles.enquiryHeader}>
-                        <Text style={styles.enquiryProject}>
-                          {enquiry.projectName?.trim() ||
-                            "Project not recorded"}
-                        </Text>
-                        <Text
-                          style={[styles.questionDateText, styles.enquiryDate]}
-                        >
-                          {enquiry.createdAt &&
-                          moment(enquiry.createdAt).isValid()
-                            ? moment(enquiry.createdAt).format(
-                                "DD MMM YYYY, hh:mm A",
-                              )
-                            : "Date not recorded"}
-                        </Text>
-                      </View>
-                      <Text style={styles.enquirySource}>
-                        {enquiry.source?.trim() || "Source not recorded"}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              {additionalQuestionsData?.length > 0 && (
-                <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Additional Questions</Text>
-                  <View style={styles.divider} />
-                  {additionalQuestionsData?.map(
-                    (item: any, parentIndex: number) => (
-                      <View
-                        key={parentIndex}
-                        style={[
-                          styles.questionGroupCard,
-                          // {
-                          //   borderBottomColor: "#000",
-                          //   borderBottomWidth:
-                          //     parentIndex ===
-                          //     additionalQuestionsData?.length - 1
-                          //       ? 0
-                          //       : 1,
-                          // },
-                        ]}
-                      >
-                        <View style={styles.questionGroupHeading}>
-                          <Text style={styles.questionProjectTitle}>
-                            {parentIndex + 1}.{" "}
-                            {getSubmissionProject(detail, item)}
-                          </Text>
-                          {!!(
-                            item?.submittedAt ||
-                            item?.createdAt ||
-                            detail?.createdAt
-                          ) && (
-                            <Text style={styles.questionDateText}>
-                              {moment(
-                                item?.submittedAt ||
-                                  item?.createdAt ||
-                                  detail?.createdAt,
-                              ).format("DD MMM YYYY, hh:mm A")}
-                            </Text>
-                          )}
-                        </View>
-                        {(Array.isArray(item?.questions)
-                          ? item.questions.map((q) => [
-                              q?.label || q?.key,
-                              q?.answer,
-                            ])
-                          : Object.entries(item?.questions || {})
-                        )?.map(([key, value]: any, index: number) => {
-                          return (
-                            <View
-                              key={`${parentIndex}-${index}`}
-                              style={[
-                                styles.compactQaRow,
-                                { paddingTop: index === 0 ? 4 : 0 },
-                                index ===
-                                  Object.entries(item?.questions || {})
-                                    ?.length -
-                                    1 && {
-                                  borderBottomWidth: 0,
-                                  paddingBottom: 0,
-                                  marginBottom: 0,
-                                },
-                              ]}
-                            >
-                              <Text style={styles.questionLabel}>
-                                Q.{" "}
-                                <Text style={styles.compactQuestion}>
-                                  {String(key).charAt(0).toUpperCase() +
-                                    String(key).slice(1)}
-                                </Text>
-                              </Text>
-
-                              <Text style={styles.answerLabel}>
-                                A.{" "}
-                                <Text style={styles.compactAnswer}>
-                                  {(typeof value === "string"
-                                    ? value
-                                        .replace(/_/g, " ")
-                                        .replace(/\s+/g, " ")
-                                        .trim()
-                                    : value !== undefined &&
-                                        value !== null &&
-                                        typeof value !== "object"
-                                      ? String(value)
-                                      : "N/A"
-                                  )
-                                    .charAt(0)
-                                    .toUpperCase() +
-                                    (typeof value === "string"
-                                      ? value
-                                          .replace(/_/g, " ")
-                                          .replace(/\s+/g, " ")
-                                          .trim()
-                                      : value !== undefined &&
-                                          value !== null &&
-                                          typeof value !== "object"
-                                        ? String(value)
-                                        : "N/A"
-                                    ).slice(1)}
-                                </Text>
-                              </Text>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    ),
-                  )}
+                  <LeadClientInformation key={detail?._id} records={clientInformation} />
                 </View>
               )}
 
@@ -3193,70 +2982,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: color.mainTxtColor,
   },
-  compactQaRow: {
-    // paddingBottom: 2,
-    // paddingTop: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: "#EEF2F6",
-  },
-
-  enquiryRow: {
-    gap: 4,
-    paddingVertical: 10,
-  },
-  enquiryHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  enquiryProject: {
-    flex: 1,
-    color: "#2F3A4A",
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  enquirySource: {
-    color: "#475569",
-    fontSize: 13,
-  },
-  enquiryDate: {
-    flexShrink: 0,
-    alignSelf: "flex-start",
-    textAlign: "right",
-    paddingTop: 2,
-  },
-
-  questionGroupCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    marginBottom: 8,
-    // borderWidth: 1,
-    // borderColor: "#E9EEF5",
-  },
-
-  questionGroupHeading: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 8,
-    marginBottom: 8,
-  },
-  questionProjectTitle: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#1E3A5F",
-  },
-
-  questionDateText: {
-    color: "#2E67BE",
-    fontWeight: "700",
-    fontSize: 12,
-    maxWidth: "48%",
-    textAlign: "right",
-  },
-
   duplicateCard: {
     backgroundColor: "#FFFBEB",
     borderWidth: 1.2,
@@ -3284,34 +3009,5 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
 
-  questionLabel: {
-    fontSize: 14,
-    color: color.mainTxtColor,
-    fontWeight: "700",
-    // marginBottom: 2,
-    lineHeight: 22,
-  },
 
-  answerLabel: {
-    fontSize: 14,
-    color: "#16A34A",
-    fontWeight: "700",
-    lineHeight: 22,
-  },
-
-  compactQuestion: {
-    fontSize: 14,
-
-    color: "#334155",
-    fontWeight: "500",
-    lineHeight: 22,
-  },
-
-  compactAnswer: {
-    fontSize: 14,
-
-    color: "#64748B",
-    fontWeight: "500",
-    lineHeight: 22,
-  },
 });
