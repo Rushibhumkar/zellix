@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { MeetingListParams } from "../services/rootApi/meetingApi";
 import { useSelector } from "react-redux";
 import { useIsFocused } from "@react-navigation/native";
@@ -89,31 +90,33 @@ export const useGetLead = ({
   //     staleTime: Infinity,
   //     // enabled: !!type
   // })
-  let res = useInfiniteQuery({
-    queryKey: [
-      "getLead",
-      search,
-      type,
-      limit,
-      status,
-      individual,
-      pagination,
-      srManager,
-      manager,
-      assistantManager,
-      teamLead,
-      agent,
-      startDate,
-      endDate,
-      skipType,
-      dateKey,
-      source,
-      projectId,
-      teamId,
-      folderId,
-      folderId === "todays-tasks" ? user?._id : undefined,
-    ],
+  const queryKey = [
+    "getLead",
+    search,
+    type,
+    limit,
+    status,
+    individual,
+    pagination,
+    srManager,
+    manager,
+    assistantManager,
+    teamLead,
+    agent,
+    startDate,
+    endDate,
+    skipType,
+    dateKey,
+    source,
+    projectId,
+    teamId,
+    folderId,
+    folderId === "todays-tasks" ? user?._id : undefined,
+  ];
+  const res = useInfiniteQuery({
+    queryKey,
     enabled: enabled && focused && Boolean(user?._id) && !comingSoon,
+    staleTime: 30_000,
     refetchInterval: focused && !comingSoon && folderId === "todays-tasks" ? 60_000 : false,
     initialPageParam: 1,
     queryFn: async ({ pageParam = 1, signal }) =>
@@ -143,16 +146,25 @@ export const useGetLead = ({
     getNextPageParam: nextLeadPage,
     retry: retryLeadRead,
   });
-  // console.log("🟡 useGetLead res.data.pages:", res?.data?.pages);
-  // console.log("🟠 FIRST PAGE KEYS:", Object.keys(res?.data?.pages?.[0] ?? {}));
-  // console.log("🔵 pagination object:", res?.data?.pages?.[0]?.pagination);
-  let data = [];
-  if (res) {
-    data = res?.data?.pages?.map((page) => page?.data).flat();
-  }
-  const totalCount = res?.data?.pages?.[0]?.pagination?.totalItem ?? null;
-
-  return { ...res, data, totalCount, effectiveLimit: effectiveLeadLimit(res.data?.pages?.[0]) };
+  const pages = res.data?.pages;
+  const data = useMemo(() => {
+    const rows = new Map<string, any>();
+    for (const page of pages ?? []) {
+      if (!Array.isArray(page?.data)) continue;
+      for (const lead of page.data) {
+        if (lead?._id && !rows.has(lead._id)) rows.set(lead._id, lead);
+      }
+    }
+    return [...rows.values()];
+  }, [pages]);
+  const firstPage = pages?.[0];
+  return {
+    ...res,
+    data,
+    queryScopeKey: JSON.stringify(queryKey),
+    totalCount: firstPage?.pagination?.totalItem ?? null,
+    effectiveLimit: effectiveLeadLimit(firstPage),
+  };
 };
 export const useGetLeadInAddMeeting = ({
   search,

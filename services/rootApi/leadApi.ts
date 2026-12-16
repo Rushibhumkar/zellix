@@ -345,15 +345,24 @@ export const assigningUser = ({ srManager = null, search = null }) => {
     });
 };
 
-export const addLeadNote = ({ id, note }) => {
-  return axiosInstance
-    .post(`/api/lead/addNotes/${id}`, { note })
-    .then((res) => res?.data)
-    .catch((err) => {
-      myConsole("errUpdateCase", err?.response?.data);
-      throw new Error(err);
-    });
+export const addLeadNote = ({ id, note, type }: { id: string; note: string; type?: string }) =>
+  axiosInstance.post(`${collectionApi(type)}/addNotes/${id}`, { note });
+
+export const updateLeadNote = ({ id, noteId, note, type }: {
+  id: string; noteId: string; note: string; type?: string;
+}) => axiosInstance.put(`${collectionApi(type)}/notes/${id}/${noteId}`, { note });
+
+export const leadWriteErrorMessage = (error: any, fallback: string) => {
+  const response = error?.response?.data;
+  const message = typeof response === "string" ? response : response?.message;
+  return typeof message === "string" && message.trim() ? message : fallback;
 };
+
+export const canClaimAssignedLead = (lead: any, user: any) =>
+  Boolean(lead?._id && user?._id && lead.type !== "calling_data" && (
+    user.role === "sup_admin" || user.role === "sub_admin" ||
+    String(lead.assign?._id ?? lead.assign ?? "") === String(user._id)
+  ));
 
 export const getUserInfoLeadDeatil = async (id: string) => {
   try {
@@ -373,17 +382,8 @@ export const getLogsInfoLeadDeatil = async (id: string) => {
   }
 };
 
-export const claimLead = async (id: string) => {
-  try {
-    popupModal2.wantLoading("Do yo want to claim!");
-    const res = await axiosInstance.post(`/api/lead/claimLead/${id}`);
-    popUpConfToast.successMessage(res?.data?.message || "Claimed Succefully");
-    return res?.data?.data || [];
-  } catch (err) {
-    popUpConfToast.errorMessage(err?.response?.data || "Something went wrong");
-    myConsole("claimLeadErr", err?.response?.data);
-  }
-};
+export const claimLead = (id: string) =>
+  axiosInstance.post(`/api/lead/claimLead/${id}`).then(({ data }) => data);
 export const deleteLeadsByIds = async (ids: string[]) => {
   try {
     popupModal2.wantLoading();

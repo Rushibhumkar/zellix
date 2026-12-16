@@ -268,14 +268,6 @@ const BottomTabs = () => {
       <Tab.Screen
         name="allLead2"
         component={LeadsNavigator}
-        listeners={({ navigation }) => ({
-          tabPress: (e) => {
-            e.preventDefault();
-            navigation.navigate("allLead2", {
-              screen: "AllLeads",
-            });
-          },
-        })}
         options={{
           tabBarLabel: "",
           headerShown: false,

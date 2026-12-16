@@ -1,6 +1,7 @@
 import LeadSelectionActions from "../../components/Leads/LeadSelectionActions";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -23,7 +24,7 @@ import { shadow1, shadowPrimaryColor } from "../../const/globalStyle";
 import { leadTypeObj, roleEnum, statusObj } from "../../utils/data";
 import CustomBtn from "../../myComponents/CustomBtn/CustomBtn";
 import { popupModal2 } from "../../utils/toastFunction";
-import { claimLead, deleteLeadsByIds } from "../../services/rootApi/leadApi";
+import { claimLead, deleteLeadsByIds, leadWriteErrorMessage } from "../../services/rootApi/leadApi";
 import { useSelector } from "react-redux";
 import { selectUser } from "../../redux/userSlice";
 import TitleWithAddDelete from "../../myComponents/TitleWithAddDelete/TitleWithAddDelete";
@@ -137,13 +138,20 @@ const LeadPool = () => {
                   item?.status !== "deal_booked" ||
                   user?.role === roleEnum.sup_admin
                     ? () => {
-                        popupModal2.wantDelete({
-                          onConfirm: async () => {
-                            !!item?._id && (await claimLead(item?._id));
-                            refetch();
-                          },
-                          title: "Do you want to claim!",
-                        });
+                        Alert.alert("Claim lead?", undefined, [
+                          { text: "Cancel", style: "cancel" },
+                          { text: "Claim", onPress: async () => {
+                            if (!item?._id) return;
+                            try {
+                              const result = await claimLead(item._id);
+                              toast.success(result?.message || "Lead claimed successfully.");
+                              void refetch();
+                              void queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getLead] });
+                            } catch (error) {
+                              toast.error(leadWriteErrorMessage(error, "Couldn’t claim this lead."));
+                            }
+                          } },
+                        ]);
                       }
                     : undefined
                 }

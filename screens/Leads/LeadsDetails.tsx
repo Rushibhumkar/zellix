@@ -49,8 +49,10 @@ import MainTitle from "../../myComponents/MainTitle/MainTitle";
 import RowItem from "../../myComponents/RowItem/RowItem";
 import { selectUser, setCallDetect } from "../../redux/userSlice";
 import {
+  canClaimAssignedLead,
   collectionApi,
   leadStatusUpdate,
+  leadWriteErrorMessage,
   useLatestMeetings,
 } from "../../services/rootApi/leadApi";
 import {
@@ -1429,6 +1431,7 @@ const LeadsDetails = () => {
   const unActionableStatuses = ["claimed", "assign", "re_assigned", "new"];
 
   const handleChangeStatusToClaim = async (id: any) => {
+    if (selectLeadType === "calling_data" || !canClaimAssignedLead(detail, user)) return;
     try {
       const payload = {
         status: "claimed",
@@ -1437,6 +1440,7 @@ const LeadsDetails = () => {
       const res = await leadStatusUpdate({
         id,
         data: payload,
+        type: selectLeadType ?? detail?.type,
       });
 
       toast.success(res?.data?.message || "Status updated successfully");
@@ -1448,7 +1452,7 @@ const LeadsDetails = () => {
         queryKey: [queryKeyCRM.getLead],
       });
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to update status");
+      toast.error(leadWriteErrorMessage(err, "Couldn’t claim this lead."));
     }
   };
 
@@ -2144,7 +2148,7 @@ const LeadsDetails = () => {
                     />
                   </TouchableOpacity> */}
                   </View>
-                  {(detail?.status === "assign" ||
+                  {selectLeadType !== "calling_data" && canClaimAssignedLead(detail, user) && (detail?.status === "assign" ||
                     detail?.status === "re_assigned" ||
                     detail?.status === "new") && (
                     <TouchableOpacity
@@ -2540,8 +2544,12 @@ const LeadsDetails = () => {
       {isAdminOrAssigne && (
         <AddNote
           modal={modalNote}
-          leadID={detail?._id}
-          refetch={refetchLeadDetail}
+          leadID={detail?._id || details?._id}
+          type={selectLeadType ?? detail?.type ?? details?.type}
+          refetch={() => {
+            void refetchLeadDetail();
+            void queryClient.invalidateQueries({ queryKey: ["leadHistory", detail?._id || details?._id, user?._id, "notes"] });
+          }}
           notesId={noteUpdate?.notesId}
           remark={noteUpdate?.note}
         />

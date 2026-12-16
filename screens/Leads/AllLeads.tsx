@@ -5,7 +5,7 @@ import {
   useNavigation,
   useRoute,
 } from "@react-navigation/native";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import LeadReadRetry from "./component/LeadReadRetry";
 import {
   ActivityIndicator,
@@ -27,7 +27,7 @@ import LeadSelectionActions, { selectedRecordsLabel } from "../../components/Lea
 import { selectUser, setLeadQueryKey } from "../../redux/userSlice";
 import Container from "../../myComponents/Container/Container";
 import TitleWithAddDelete from "../../myComponents/TitleWithAddDelete/TitleWithAddDelete";
-import { deleteLead, leadStatusUpdate } from "../../services/rootApi/leadApi";
+import { canClaimAssignedLead, deleteLead, leadStatusUpdate, leadWriteErrorMessage } from "../../services/rootApi/leadApi";
 import { deleteCallingData } from "../../services/rootApi/callingDataApi";
 import * as reduxAction from "../../redux/action";
 import { shadowPrimaryColor } from "../../const/globalStyle";
@@ -170,6 +170,7 @@ const AllLeads = () => {
   //get Query
   const {
     data: leadData,
+    queryScopeKey,
     totalCount,
     isLoading: loading,
     isError: leadLoadError,
@@ -294,14 +295,14 @@ const AllLeads = () => {
   };
 
   const onEndReach = () => {
-    if (todaysTasksComingSoon) return;
+    if (!isFocused || todaysTasksComingSoon) return;
     if (
       hasNextPage &&
       !leadsFetching &&
       !leadLoadError &&
       leadData?.length > 0
     ) {
-      fetchNextPage && fetchNextPage();
+      void fetchNextPage({ cancelRefetch: false });
     }
   };
 
@@ -427,6 +428,7 @@ const AllLeads = () => {
       const res = await leadStatusUpdate({
         id,
         data: payload,
+        type: selectLeadType,
       });
 
       toast.success(res?.data?.message || "Status updated successfully");
@@ -438,12 +440,40 @@ const AllLeads = () => {
         queryClient.invalidateQueries({ queryKey: [queryKeyCRM.getLead] }),
       ]);
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to update status");
+      toast.error(leadWriteErrorMessage(err, "Couldn’t claim this lead."));
     } finally {
       pendingClaims.current.delete(id);
       setClaimingLeadIds(new Set(pendingClaims.current));
     }
   };
+
+  const currentRowActions = {
+    open: (item: any, triggerCall = false) => {
+      if (selectionMode && !triggerCall) {
+        handleSelect(item._id);
+        return;
+      }
+      navigation.navigate("LeadsDetails", {
+        item,
+        selectLeadType,
+        ...(triggerCall && { triggerCall }),
+      });
+    },
+    select: (item: any) => {
+      if (!canSelectLeads) {
+        setQuickActionLead(item);
+        return;
+      }
+      setSelectionMode(true);
+      setSelected((ids) => ids.includes(item._id) ? ids : [...ids, item._id]);
+    },
+    email: onEmailPress,
+    claim: handleChangeStatusSubmit,
+  };
+  const rowActions = React.useRef(currentRowActions);
+  useLayoutEffect(() => {
+    rowActions.current = currentRowActions;
+  });
 
   useEffect(() => {
     if (!showSearch) {
@@ -525,13 +555,15 @@ const AllLeads = () => {
 
   // console.log("selectleadtypeseuseeffecrt", selectLeadType);
 
-  const filteredLeadData = todaysTasksComingSoon
-    ? []
-    : selectedStatus === "all"
+  const filteredLeadData = useMemo(() => {
+    if (todaysTasksComingSoon) return [];
+    return selectedStatus === "all"
       ? leadData
-      : leadData?.filter((item) => item?.status === selectedStatus);
-  const visibleLeadIds: string[] = (filteredLeadData || []).map(
-    (lead: any) => lead._id,
+      : leadData.filter((item) => item.status === selectedStatus);
+  }, [leadData, selectedStatus, todaysTasksComingSoon]);
+  const visibleLeadIds = useMemo(
+    () => filteredLeadData.map((lead) => lead._id),
+    [filteredLeadData],
   );
   const allVisibleSelected =
     visibleLeadIds.length > 0 &&
@@ -556,9 +588,10 @@ const AllLeads = () => {
     }, [selectionMode, exitSelection]),
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
     exitSelection();
-  }, [selectedStatus, exitSelection]);
+  }, [queryScopeKey, selectedStatus, exitSelection]);
   const selectedRecords = (leadData || []).filter((lead: any) =>
     selected.includes(lead?._id),
   );
@@ -630,7 +663,7 @@ const AllLeads = () => {
         moduleName={"lead"}
         showSearch={showSearch}
         onPressSearch={() => {
-          flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+          flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
           setShowSearch((prev) => !prev);
           setFocusSearch(true);
         }}
@@ -760,39 +793,12 @@ const AllLeads = () => {
                 index={index}
                 item={item}
                 isAgent={isAgent}
-                user={user}
                 selected={selected.indexOf(item?._id) !== -1}
                 isSelectionMode={selectionMode}
                 isCallingData={selectLeadType === "calling_data"}
+                canClaim={canClaimAssignedLead(item, user)}
                 bgColor={bgByStatus[item?.status]}
-                onPress={() => {
-                  !selectionMode
-                    ? navigation.navigate("LeadsDetails", {
-                        item,
-                        selectLeadType,
-                      })
-                    : handleSelect(item?._id);
-                }}
-                onLongPress={
-                  canSelectLeads
-                    ? () => {
-                        setSelectionMode(true);
-                        setSelected((ids) =>
-                          ids.includes(item._id) ? ids : [...ids, item._id],
-                        );
-                      }
-                    : () => setQuickActionLead(item)
-                }
-                onCallPress={() =>
-                  navigation.navigate("LeadsDetails", {
-                    item,
-                    selectLeadType,
-                    triggerCall: true, // 👈 important flag
-                  })
-                }
-                onWhatsappIconPress={() => openWhatsApp(item?.whatsapp)}
-                onEmailPress={() => onEmailPress(item?.clientEmail)}
-                handleChangeStatus={handleChangeStatusSubmit}
+                actions={rowActions}
                 isClaiming={claimingLeadIds.has(item?._id)}
               />
             )}
@@ -1123,18 +1129,13 @@ const LeadRowItem = React.memo(
   ({
     item,
     index,
-    onPress,
-    onLongPress,
+    actions,
     selected,
     isSelectionMode,
     isCallingData,
+    canClaim,
     bgColor,
-    onCallPress,
-    onWhatsappIconPress,
-    onEmailPress,
     isAgent,
-    user,
-    handleChangeStatus,
     isClaiming,
   }: any) => {
     const hasDisplayValue = (value: unknown) => {
@@ -1196,8 +1197,8 @@ const LeadRowItem = React.memo(
               borderWidth: item?.isDuplicate ? 1.2 : 1,
             },
           ]}
-          onPress={onPress}
-          onLongPress={onLongPress}
+          onPress={() => actions.current.open(item)}
+          onLongPress={() => actions.current.select(item)}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <View style={{ width: 24, alignItems: "center" }}>
@@ -1318,8 +1319,8 @@ const LeadRowItem = React.memo(
               </CustomText>
             </View>
 
-            {isSelectionMode || isCallingData ? null : statusKey === "assign" ||
-              statusKey === "re_assigned" ? (
+            {isSelectionMode || isCallingData ? null : canClaim &&
+              (statusKey === "assign" || statusKey === "re_assigned") ? (
               <TouchableOpacity
                 style={{
                   borderRadius: 8,
@@ -1335,7 +1336,7 @@ const LeadRowItem = React.memo(
                   borderColor: color.borderColor,
                   ...shadowPrimaryColor,
                 }}
-                onPress={() => handleChangeStatus(item?._id)}
+                onPress={() => actions.current.claim(item?._id)}
                 disabled={isClaiming}
                 accessibilityState={{ disabled: isClaiming, busy: isClaiming }}
               >
@@ -1358,7 +1359,7 @@ const LeadRowItem = React.memo(
               >
                 {hasDisplayValue(item?.clientMobile) && (
                   <TouchableOpacity
-                    onPress={onCallPress}
+                    onPress={() => actions.current.open(item, true)}
                     style={styles.iconBtn}
                   >
                     <Feather name="phone-call" size={17} color="#4985F2" />
@@ -1367,7 +1368,7 @@ const LeadRowItem = React.memo(
 
                 {hasDisplayValue(item?.whatsapp) && (
                   <TouchableOpacity
-                    onPress={onWhatsappIconPress}
+                    onPress={() => openWhatsApp(item?.whatsapp)}
                     style={[styles.iconBtn, { backgroundColor: "#49f26529" }]}
                   >
                     <FontAwesome name="whatsapp" size={18} color="#49f265" />
@@ -1376,7 +1377,7 @@ const LeadRowItem = React.memo(
 
                 {!isAgent && hasDisplayValue(item?.clientEmail) && (
                   <TouchableOpacity
-                    onPress={onEmailPress}
+                    onPress={() => actions.current.email(item?.clientEmail)}
                     style={[styles.iconBtn, { backgroundColor: "#ff6b6b14" }]}
                   >
                     <Feather name="mail" size={17} color="#FF6B6B" />
