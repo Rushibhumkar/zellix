@@ -49,6 +49,8 @@ const FollowUpsCard = ({ onRefresh }: any) => {
       screen: "LeadsDetails",
       params: {
         item: { _id: item.leadId._id },
+        selectLeadType:
+          item.leadId?.type === "calling_data" ? "calling_data" : "lead",
         from: "reminders",
         remindersActiveTab: "Upcoming",
       },

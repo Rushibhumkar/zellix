@@ -57,6 +57,7 @@ const SplashScreen = () => {
 
   const navigateToLeadsDetailsWithRetry = (
     leadId: string,
+    selectLeadType?: "lead" | "calling_data",
     retriesLeft = 15,
   ) => {
     console.log(
@@ -70,7 +71,12 @@ const SplashScreen = () => {
         return;
       }
       setTimeout(
-        () => navigateToLeadsDetailsWithRetry(leadId, retriesLeft - 1),
+        () =>
+          navigateToLeadsDetailsWithRetry(
+            leadId,
+            selectLeadType,
+            retriesLeft - 1,
+          ),
         200,
       );
       return;
@@ -81,8 +87,10 @@ const SplashScreen = () => {
         screen: "allLead2",
         params: {
           screen: "LeadsDetails",
+          initial: false,
           params: {
             item: { _id: leadId },
+            ...(selectLeadType ? { selectLeadType } : {}),
           },
         },
       });
@@ -91,7 +99,12 @@ const SplashScreen = () => {
       console.log("❌ Navigate threw error:", e);
       if (retriesLeft > 0) {
         setTimeout(
-          () => navigateToLeadsDetailsWithRetry(leadId, retriesLeft - 1),
+          () =>
+            navigateToLeadsDetailsWithRetry(
+              leadId,
+              selectLeadType,
+              retriesLeft - 1,
+            ),
           200,
         );
       }
@@ -161,7 +174,10 @@ const SplashScreen = () => {
         pendingLead,
       );
       setTimeout(() => {
-        navigateToLeadsDetailsWithRetry(pendingLead.leadId);
+        navigateToLeadsDetailsWithRetry(
+          pendingLead.leadId,
+          pendingLead.selectLeadType,
+        );
       }, 300);
     }
   };
