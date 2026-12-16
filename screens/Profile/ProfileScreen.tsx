@@ -15,6 +15,13 @@ import { removeItemValue } from "../../hooks/useAsyncStorage";
 import { useQueryClient } from "@tanstack/react-query";
 import { logOut } from "../../services/authApi/auth";
 import { onLogOutEmpty } from "../../redux/action";
+import * as Updates from "expo-updates";
+import {
+  OTA_VERSION,
+  formatOtaLabel,
+  getOtaStatusState,
+  shouldShowOtaVersion,
+} from "../../utils/otaVersion";
 
 const ProfileScreen = () => {
   const { user } = useSelector(selectUser);
@@ -57,6 +64,17 @@ const ProfileScreen = () => {
   };
 
   const fullName = `${user?.name || ""} ${user?.lastName || ""}`.trim();
+  const showOtaVersion = shouldShowOtaVersion(user?.role);
+  const otaStatusState = getOtaStatusState({
+    isEnabled: Updates.isEnabled,
+    isEmbeddedLaunch: Updates.isEmbeddedLaunch,
+  });
+  const otaDotColor =
+    otaStatusState === "ota"
+      ? "#00C853"
+      : otaStatusState === "embedded"
+        ? "#3B6CB7"
+        : "#94A3B8";
 
   return (
     <Container>
@@ -229,6 +247,15 @@ const ProfileScreen = () => {
             </CustomText>
           </View>
         </TouchableOpacity>
+
+        {showOtaVersion && (
+          <View style={styles.otaRow}>
+            <View style={[styles.otaDot, { backgroundColor: otaDotColor }]} />
+            <CustomText style={styles.otaText}>
+              {formatOtaLabel(OTA_VERSION)}
+            </CustomText>
+          </View>
+        )}
       </ScrollView>
     </Container>
   );
@@ -388,5 +415,26 @@ const styles = StyleSheet.create({
   logoutSub: {
     fontSize: 12,
     color: "#FF6B6B",
+  },
+
+  otaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 2,
+    marginBottom: 8,
+  },
+
+  otaDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+
+  otaText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#64748B",
   },
 });
