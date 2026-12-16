@@ -1,4 +1,5 @@
 export const SHORT_CALL_MAX_DURATION_SECONDS = 60;
+export const CALLBACK_CALL_MIN_DURATION_SECONDS = 30;
 export const IGNORED_CALL_MAX_DURATION_SECONDS = 15;
 export const REQUIRED_CALL_STATUS_MIN_DURATION_SECONDS = 3 * 60;
 
@@ -25,6 +26,12 @@ export const isShortCallDuration = (duration?: number | null) =>
   typeof duration === "number" &&
   Number.isFinite(duration) &&
   duration >= 0 &&
+  duration <= SHORT_CALL_MAX_DURATION_SECONDS;
+
+export const isCallBackWindowDuration = (duration?: number | null) =>
+  typeof duration === "number" &&
+  Number.isFinite(duration) &&
+  duration >= CALLBACK_CALL_MIN_DURATION_SECONDS &&
   duration <= SHORT_CALL_MAX_DURATION_SECONDS;
 
 export const isIgnoredCallDuration = (duration?: number | null) =>

@@ -86,6 +86,7 @@ import {
 import {
   formatCallDuration,
   getTrackedCallDurationSeconds,
+  isCallBackWindowDuration,
   isIgnoredCallDuration,
   isShortCallDuration,
   requiresPostCallStatus,
@@ -303,6 +304,10 @@ const CallListing = () => {
     error,
   } = activeQuery;
 
+  const isRefetchingList = Boolean(
+    !isLoading && isFetching && !isFetchingNextPage,
+  );
+
   const onRefresh = async () => {
     if (activeTab === "long" && customReviewRangeIncomplete) return;
     await refetch();
@@ -323,11 +328,12 @@ const CallListing = () => {
 
   const callDurationInSeconds = getTrackedCallDurationSeconds(callMeta);
   const isShortCall = isShortCallDuration(callDurationInSeconds);
+  const isCallBackWindowCall = isCallBackWindowDuration(callDurationInSeconds);
   const postCallStatusRequired = requiresPostCallStatus(callDurationInSeconds);
   const canDismissLeadModal = canShowCancelBtn && !postCallStatusRequired;
 
   const filteredLeadStatus = inLeadStatus.filter((item) =>
-    !isShortCall && leadType === "interested"
+    (!isShortCall || isCallBackWindowCall) && leadType === "interested"
       ? addManualLeadPositiveStatuses.includes(item._id)
       : addManualLeadNegativeStatuses.includes(item._id),
   );
@@ -1095,15 +1101,21 @@ const CallListing = () => {
     validateOnBlur: true,
     validateOnChange: false,
     onSubmit: async (values) => {
-      if (postCallStatusRequired && !values.status) {
+      const effectiveStatus =
+        isCallBackWindowCall && leadType === "interested"
+          ? "call_back"
+          : values.status;
+
+      if (postCallStatusRequired && !effectiveStatus) {
         formik.setFieldError("status", "Select a status to finish logging this call.");
         return;
       }
 
       if (
         isShortCall &&
+        !isCallBackWindowCall &&
         (leadType === "interested" ||
-          addManualLeadPositiveStatuses.includes(values.status))
+          addManualLeadPositiveStatuses.includes(effectiveStatus))
       ) {
         toast.error(
           "Interested is available after a meaningful conversation. Please choose the outcome that best matches this brief interaction.",
@@ -1113,6 +1125,7 @@ const CallListing = () => {
 
       const payload = {
         ...values,
+        status: effectiveStatus,
         mobile: values.clientMobile?.replace("+", ""),
         leadType,
       };
@@ -1120,7 +1133,7 @@ const CallListing = () => {
       // console.log("FORM PAYLOAD =>", payload);
 
       const isFollowUpRequired =
-        FOLLOWUP_REQUIRED_STATUSES_ONLY_POSITIVE.includes(values.status);
+        FOLLOWUP_REQUIRED_STATUSES_ONLY_POSITIVE.includes(effectiveStatus);
 
       if (isFollowUpRequired && (!tdForFUT?.date || !tdForFUT?.time)) {
         setFollowUpError("Please select follow-up date and time.");
@@ -1158,7 +1171,7 @@ const CallListing = () => {
           clientName: values.clientName?.trim(),
           clientEmail: values.clientEmail?.trim() || "no_reply@skgestates.com",
           clientMobile: values.clientMobile?.replace(/[^0-9]/g, ""),
-          status: values.status,
+          status: effectiveStatus,
           ...(tdForFUT?.date &&
             tdForFUT?.time && {
               followUpTime: combineDateAndTime(tdForFUT.date, tdForFUT.time),
@@ -1188,7 +1201,7 @@ const CallListing = () => {
           }
 
           const logSaved = await hitCreateCallLog(
-            values.status,
+            effectiveStatus,
             values.comment,
             savedLeadId.current,
           );
@@ -1570,11 +1583,16 @@ const CallListing = () => {
                 return;
               }
               if (!item?.leadId?._id) return;
+              const resolvedLeadType =
+                item.leadId?.type === "calling_data" ||
+                item.crmRecordModel === "CallingData"
+                  ? "calling_data"
+                  : "lead";
               navigate("LeadsDetails", {
                 item: {
                   _id: item.leadId._id,
                 },
-                selectLeadType: item.crmRecordModel === "CallingData" ? "calling_data" : "lead",
+                selectLeadType: resolvedLeadType,
                 from: "callLogs",
               });
             }}
@@ -1585,7 +1603,7 @@ const CallListing = () => {
         )}
         refreshControl={
           <RefreshControl
-            refreshing={isFetching && !isFetchingNextPage}
+            refreshing={isRefetchingList}
             onRefresh={onRefresh}
           />
         }
@@ -2170,6 +2188,14 @@ const CallListing = () => {
                     <TouchableOpacity
                       activeOpacity={0.8}
                       onPress={() => {
+                        if (isCallBackWindowCall) {
+                          setLeadType("interested");
+                          setFollowUpError("");
+                          formik.setFieldValue("status", "call_back", false);
+                          formik.setFieldValue("leadType", "interested", false);
+                          formik.setFieldTouched("status", false, false);
+                          return;
+                        }
                         if (isShortCall) {
                           showShortCallInfo();
                           return;
@@ -2185,31 +2211,32 @@ const CallListing = () => {
                         borderRadius: 12,
                         borderWidth: 1,
                         borderColor:
-                          !isShortCall && leadType === "interested"
+                          (!isShortCall || isCallBackWindowCall) && leadType === "interested"
                             ? color.mainTxtColor
                             : "#CBD5E1",
                         justifyContent: "center",
                         alignItems: "center",
-                        backgroundColor: isShortCall
-                          ? "#E5E7EB"
-                          : leadType === "interested"
-                            ? color.mainTxtColor
-                            : "#F8FAFC",
-                        opacity: isShortCall ? 0.55 : 1,
+                        backgroundColor:
+                          isShortCall && !isCallBackWindowCall
+                            ? "#E5E7EB"
+                            : leadType === "interested"
+                              ? color.mainTxtColor
+                              : "#F8FAFC",
+                        opacity: isShortCall && !isCallBackWindowCall ? 0.55 : 1,
                         marginBottom: 14,
                       }}
                     >
                       <CustomText
                         color={
-                          !isShortCall && leadType === "interested"
+                          (!isShortCall || isCallBackWindowCall) && leadType === "interested"
                             ? "#fff"
-                            : isShortCall
+                            : isShortCall && !isCallBackWindowCall
                               ? "#94A3B8"
                               : color.mainTxtColor
                         }
                         style={{ fontWeight: "700" }}
                       >
-                        Interested
+                        {isCallBackWindowCall ? "Call Back" : "Interested"}
                       </CustomText>
                     </TouchableOpacity>
 
@@ -2217,8 +2244,12 @@ const CallListing = () => {
                       <LeadStatusDropdown
                         label="Lead Status *"
                         arrOfObj={filteredLeadStatus}
-                        initialValue={formik.values.status}
+                        initialValue={
+                          isCallBackWindowCall ? "call_back" : formik.values.status
+                        }
+                        disabled={isCallBackWindowCall}
                         onChange={(v) => {
+                          if (isCallBackWindowCall) return;
                           console.log("STATUS SELECTED =>", v);
                           setFollowUpError("");
                           formik.setFieldValue("status", v, false);

@@ -67,6 +67,7 @@ import {
 import {
   formatCallDuration,
   getTrackedCallDurationSeconds,
+  isCallBackWindowDuration,
   isIgnoredCallDuration,
   isShortCallDuration,
   requiresPostCallStatus,
@@ -148,6 +149,12 @@ const combineDateAndTime = (dateStr, timeStr) => {
     })
     .toISOString();
 };
+
+const QUICK_NEGATIVE_STATUSES = [
+  { label: "Broker", value: "broker" },
+  { label: "No Response", value: "no_response" },
+  { label: "Not Interested", value: "not_interested" },
+] as const;
 
 const LeadsDetails = () => {
   const focused = useIsFocused();
@@ -349,9 +356,14 @@ const LeadsDetails = () => {
   const [showChangeStatusPopup, setShowChangeStatusPopup] = useState(false);
   const [statusLoading, setStatusLoading] = useState(false);
   const [isStatusPopupFromCall, setIsStatusPopupFromCall] = useState(false);
+  const [callBackOutcomeMode, setCallBackOutcomeMode] = useState<
+    "negative" | "call_back"
+  >("negative");
   const callDurationInSeconds = getTrackedCallDurationSeconds(callMeta);
   const isShortCallFromCall =
     isStatusPopupFromCall && isShortCallDuration(callDurationInSeconds);
+  const isCallBackWindowFromCall =
+    isStatusPopupFromCall && isCallBackWindowDuration(callDurationInSeconds);
   const postCallStatusRequired =
     isStatusPopupFromCall && requiresPostCallStatus(callDurationInSeconds);
 
@@ -522,6 +534,8 @@ const LeadsDetails = () => {
           PENDING_CALL_KEY_LEAD,
           JSON.stringify({
             leadId: detail?._id,
+            selectLeadType:
+              selectLeadType ?? detail?.type ?? details?.type ?? "lead",
             initiatedAt: callStartTimeRef.current,
             confirmation: CONFIRMED_CALL_MARKER,
           }),
@@ -573,7 +587,7 @@ const LeadsDetails = () => {
       return;
     }
 
-    if (isShortCallDuration(diffSec)) {
+    if (isShortCallDuration(diffSec) && !isCallBackWindowDuration(diffSec)) {
       pendingResumeRef.current = null;
       setShowDurationEditor(false);
       setShowChangeStatusPopup(false);
@@ -609,8 +623,13 @@ const LeadsDetails = () => {
     // normal flow — set callMeta and show change status popup
     setIsStatusPopupFromCall(true);
     setCallMeta({ initiatedAt, finishedAt: endTime });
-    if (requiresPostCallStatus(diffSec)) {
+    if (requiresPostCallStatus(diffSec) || isCallBackWindowDuration(diffSec)) {
       setFields((prev) => ({ ...prev, status: "", statusInfo: "" }));
+      setTdForFUT({ date: null, time: null });
+    }
+    setCallBackOutcomeMode("negative");
+    if (isCallBackWindowDuration(diffSec)) {
+      formik.setFieldValue("note", "", false);
     }
     setShowChangeStatusPopup(true);
   };
@@ -629,15 +648,20 @@ const LeadsDetails = () => {
     pendingResumeRef.current = null;
     setIsStatusPopupFromCall(true);
     setCallMeta({ initiatedAt, finishedAt: adjustedFinishedAt });
+    const editedDuration = getTrackedCallDurationSeconds({
+      initiatedAt,
+      finishedAt: adjustedFinishedAt,
+    });
     if (
-      requiresPostCallStatus(
-        getTrackedCallDurationSeconds({
-          initiatedAt,
-          finishedAt: adjustedFinishedAt,
-        }),
-      )
+      requiresPostCallStatus(editedDuration) ||
+      isCallBackWindowDuration(editedDuration)
     ) {
       setFields((prev) => ({ ...prev, status: "", statusInfo: "" }));
+      setTdForFUT({ date: null, time: null });
+    }
+    setCallBackOutcomeMode("negative");
+    if (isCallBackWindowDuration(editedDuration)) {
+      formik.setFieldValue("note", "", false);
     }
     setShowChangeStatusPopup(true);
   };
@@ -806,6 +830,8 @@ const LeadsDetails = () => {
           PENDING_CALL_KEY_LEAD,
           JSON.stringify({
             leadId: detail?._id,
+            selectLeadType:
+              selectLeadType ?? detail?.type ?? details?.type ?? "lead",
             initiatedAt: startTime,
             confirmation: CONFIRMED_CALL_MARKER,
           }),
@@ -1145,6 +1171,7 @@ const LeadsDetails = () => {
       setShowActionsMenu(false);
       setShowChangeStatusPopup(false);
       setIsStatusPopupFromCall(false);
+      setCallBackOutcomeMode("negative");
     };
     if (FUTModal.visible) {
       FUTModal.closeModal();
@@ -1208,14 +1235,20 @@ const LeadsDetails = () => {
   const handleChangeStatusSubmit = async () => {
     if (statusSubmissionBusy.current) return;
     try {
-      if (!fields?.status) {
+      const effectiveStatus =
+        isCallBackWindowFromCall && callBackOutcomeMode === "call_back"
+          ? "call_back"
+          : fields?.status;
+
+      if (!effectiveStatus) {
         toast.error("Please select status.", {}, statusToastHost.current);
         return;
       }
 
       if (
         isShortCallFromCall &&
-        addManualLeadPositiveStatuses.includes(fields.status)
+        !(isCallBackWindowFromCall && effectiveStatus === "call_back") &&
+        addManualLeadPositiveStatuses.includes(effectiveStatus)
       ) {
         toast.error(
           "Positive outcomes are available after a meaningful conversation. Please choose the outcome that best matches this brief interaction.",
@@ -1241,7 +1274,7 @@ const LeadsDetails = () => {
       const leadId = detail?._id;
       const completedCall = callMeta;
       const payload = {
-        status: fields.status,
+        status: effectiveStatus,
         ...(fields.statusInfo && { statusInfo: fields.statusInfo }),
         ...(formik.values.note && { note: formik.values.note }),
         ...(tdForFUT?.date &&
@@ -1257,7 +1290,7 @@ const LeadsDetails = () => {
           completedCall?.initiatedAt,
           completedCall?.finishedAt,
         ]),
-        status: fields.status,
+        status: effectiveStatus,
         writeStatus: (interactionId) =>
           leadStatusUpdate({
             id: leadId,
@@ -1270,7 +1303,7 @@ const LeadsDetails = () => {
             },
           }),
         writeCall: (interactionId) =>
-          hitCreateCallLog(fields.status, completedCall, false, {
+          hitCreateCallLog(effectiveStatus, completedCall, false, {
             interactionId,
             deferRefresh: true,
             propagateError: true,
@@ -1287,12 +1320,12 @@ const LeadsDetails = () => {
               : response?.message || "Status updated successfully.",
           );
           if (
-            fields.status === "meeting_scheduled" ||
-            fields.status === "meeting_done"
+            effectiveStatus === "meeting_scheduled" ||
+            effectiveStatus === "meeting_done"
           ) {
             setTimeout(() => {
               if (!screenMounted.current) return;
-              setCelebrationStatus(fields.status);
+              setCelebrationStatus(effectiveStatus);
               setShowCelebration(true);
             }, 250);
           }
@@ -1340,6 +1373,7 @@ const LeadsDetails = () => {
   useEffect(() => {
     if (
       !isShortCallFromCall ||
+      (isCallBackWindowFromCall && fields?.status === "call_back") ||
       !addManualLeadPositiveStatuses.includes(fields?.status)
     ) {
       return;
@@ -1351,7 +1385,7 @@ const LeadsDetails = () => {
       statusInfo: "",
     }));
     formik.setFieldValue("status", "", false);
-  }, [isShortCallFromCall, fields?.status]);
+  }, [isShortCallFromCall, isCallBackWindowFromCall, fields?.status]);
 
   const { data: permission = {} } = useGetUserPermission(user?._id);
   const assignableRecord = detail?._id ? detail : details;
@@ -1424,6 +1458,7 @@ const LeadsDetails = () => {
         s._id !== "assign" &&
         s._id !== "re_assigned" &&
         (!isShortCallFromCall ||
+          (isCallBackWindowFromCall && s._id === "call_back") ||
           !addManualLeadPositiveStatuses.includes(s._id)),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -1682,6 +1717,7 @@ const LeadsDetails = () => {
             visible={showFolderModal}
             onClose={() => setShowFolderModal(false)}
             leadIds={detail?._id ? [detail._id] : []}
+            type={selectLeadType ?? detail?.type ?? details?.type ?? "lead"}
             onCompleted={() => refetchLeadDetail()}
           />
 
@@ -1825,6 +1861,8 @@ const LeadsDetails = () => {
                   ? undefined
                   : () => {
                       setShowChangeStatusPopup(false);
+                      setIsStatusPopupFromCall(false);
+                      setCallBackOutcomeMode("negative");
                       if (callMeta?.initiatedAt && callMeta?.finishedAt) {
                         void hitCreateCallLog(
                           statusSaveProgress.current.statusSaved
@@ -1867,13 +1905,166 @@ const LeadsDetails = () => {
                 <AntDesign name="close" size={22} color={color.mainTxtColor} />
               </TouchableOpacity> */}
 
-                <LeadStatusDropdown
-                  arrOfObj={filteredLeadStatus}
-                  initialValue={fields?.status}
-                  onChange={(v) => onChange("status", v)}
-                  dropdownStyle={{ height: 45 }}
-                  disabledItems={["claimed", "assign", "re_assigned"]}
-                />
+                {isCallBackWindowFromCall ? (
+                  <>
+                    <CustomText
+                      style={{
+                        marginBottom: 8,
+                        fontWeight: "600",
+                        color: color.mainTxtColor,
+                      }}
+                    >
+                      Call Outcome{" "}
+                      <CustomText style={{ color: "red" }}>*</CustomText>
+                    </CustomText>
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        gap: 8,
+                        marginBottom: 14,
+                      }}
+                    >
+                      {QUICK_NEGATIVE_STATUSES.map((option) => {
+                        const isSelected =
+                          callBackOutcomeMode === "negative" &&
+                          fields?.status === option.value;
+
+                        return (
+                          <TouchableOpacity
+                            key={option.value}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              setCallBackOutcomeMode("negative");
+                              setFields((prev) => ({
+                                ...prev,
+                                status: option.value,
+                                statusInfo: "",
+                              }));
+                            }}
+                            style={{
+                              flex: 1,
+                              minHeight: 48,
+                              paddingHorizontal: 6,
+                              borderRadius: 12,
+                              borderWidth: 1,
+                              borderColor: isSelected
+                                ? color.mainTxtColor
+                                : "#CBD5E1",
+                              justifyContent: "center",
+                              alignItems: "center",
+                              backgroundColor: isSelected
+                                ? color.mainTxtColor
+                                : "#F8FAFC",
+                            }}
+                          >
+                            <CustomText
+                              color={isSelected ? "#fff" : color.mainTxtColor}
+                              style={{
+                                textAlign: "center",
+                                fontSize: 13,
+                                fontWeight: "600",
+                              }}
+                            >
+                              {option.label}
+                            </CustomText>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 12,
+                        marginBottom: 14,
+                      }}
+                    >
+                      <View
+                        style={{
+                          flex: 1,
+                          height: 1,
+                          backgroundColor: "#CBD5E1",
+                        }}
+                      />
+                      <CustomText
+                        style={{
+                          color: "#64748B",
+                          fontSize: 12,
+                          fontWeight: "700",
+                        }}
+                      >
+                        OR
+                      </CustomText>
+                      <View
+                        style={{
+                          flex: 1,
+                          height: 1,
+                          backgroundColor: "#CBD5E1",
+                        }}
+                      />
+                    </View>
+
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        setCallBackOutcomeMode("call_back");
+                        setFields((prev) => ({
+                          ...prev,
+                          status: "call_back",
+                          statusInfo: "",
+                        }));
+                      }}
+                      style={{
+                        minHeight: 48,
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderColor:
+                          callBackOutcomeMode === "call_back"
+                            ? color.mainTxtColor
+                            : "#CBD5E1",
+                        justifyContent: "center",
+                        alignItems: "center",
+                        backgroundColor:
+                          callBackOutcomeMode === "call_back"
+                            ? color.mainTxtColor
+                            : "#F8FAFC",
+                        marginBottom: 14,
+                      }}
+                    >
+                      <CustomText
+                        color={
+                          callBackOutcomeMode === "call_back"
+                            ? "#fff"
+                            : color.mainTxtColor
+                        }
+                        style={{ fontWeight: "700" }}
+                      >
+                        Call Back
+                      </CustomText>
+                    </TouchableOpacity>
+
+                    {callBackOutcomeMode === "call_back" && (
+                      <LeadStatusDropdown
+                        label="Lead Status *"
+                        arrOfObj={filteredLeadStatus}
+                        initialValue="call_back"
+                        disabled
+                        onChange={() => {}}
+                        dropdownStyle={{ height: 45 }}
+                        disabledItems={["claimed", "assign", "re_assigned"]}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <LeadStatusDropdown
+                    arrOfObj={filteredLeadStatus}
+                    initialValue={fields?.status}
+                    onChange={(v) => onChange("status", v)}
+                    dropdownStyle={{ height: 45 }}
+                    disabledItems={["claimed", "assign", "re_assigned"]}
+                  />
+                )}
                 {!!fields?.status && fields?.status !== "claimed" && (
                   <>
                     <View style={{ marginTop: 15 }}>
@@ -2097,31 +2288,44 @@ const LeadsDetails = () => {
                       {detail && (
                         <TouchableOpacity
                           style={styles.statusBadge}
-                          onPress={() => setShowChangeStatusPopup(true)}
-                          disabled={["assign", "new", "re_assigned"].includes(
-                            detail?.status,
-                          )}
+                          onPress={() => {
+                            setIsStatusPopupFromCall(false);
+                            setCallBackOutcomeMode("negative");
+                            setShowChangeStatusPopup(true);
+                          }}
+                          disabled={
+                            (selectLeadType ?? detail?.type ?? details?.type) !==
+                              "calling_data" &&
+                            ["assign", "new", "re_assigned"].includes(
+                              detail?.status,
+                            )
+                          }
                         >
                           <Text
                             style={[
                               styles.statusText,
                               {
-                                color: [
-                                  "assign",
-                                  "new",
-                                  "re_assigned",
-                                ].includes(detail?.status)
-                                  ? color.mainTxtColorFade
-                                  : "#2E67BE",
+                                color:
+                                  (selectLeadType ??
+                                    detail?.type ??
+                                    details?.type) !== "calling_data" &&
+                                  ["assign", "new", "re_assigned"].includes(
+                                    detail?.status,
+                                  )
+                                    ? color.mainTxtColorFade
+                                    : "#2E67BE",
                               },
                             ]}
                             numberOfLines={1}
                           >
                             {statusObj[detail?.status]}
                           </Text>
-                          {!["assign", "new", "re_assigned"].includes(
-                            detail?.status,
-                          ) && (
+                          {((selectLeadType ??
+                            detail?.type ??
+                            details?.type) === "calling_data" ||
+                            !["assign", "new", "re_assigned"].includes(
+                              detail?.status,
+                            )) && (
                             <MaterialIcons
                               name="change-circle"
                               size={20}
@@ -2174,9 +2378,11 @@ const LeadsDetails = () => {
                     </TouchableOpacity>
                   )}
                   {/* Action Buttons */}
-                  {!["assign", "new", "re_assigned"].includes(
-                    detail?.status,
-                  ) && (
+                  {((selectLeadType ?? detail?.type ?? details?.type) ===
+                    "calling_data" ||
+                    !["assign", "new", "re_assigned"].includes(
+                      detail?.status,
+                    )) && (
                     <View style={styles.actionRow}>
                       {detail?.clientMobile && (
                         <ActionButton

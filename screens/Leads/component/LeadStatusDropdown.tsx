@@ -53,6 +53,7 @@ type Props = {
   arrOfObj: Record<string, any>[];
   initialValue?: string | [string];
   disabledItems?: string[];
+  disabled?: boolean;
   label?: string;
   error?: string;
   dropdownStyle?: StyleProp<ViewStyle>;
@@ -60,7 +61,7 @@ type Props = {
   onChange: (status: string) => void;
 };
 
-export default function LeadStatusDropdown({ initialValue, onChange, arrOfObj, disabledItems, ...props }: Props) {
+export default function LeadStatusDropdown({ initialValue, onChange, arrOfObj, disabledItems, disabled = false, ...props }: Props) {
   return (
     <FuzzySearchDropdown
       key={String(initialValue)}
@@ -69,6 +70,7 @@ export default function LeadStatusDropdown({ initialValue, onChange, arrOfObj, d
       virtualized={false}
       value={typeof initialValue === "string" ? initialValue : initialValue?.[0]}
       getLabel={statusLabel} getValue={statusValue} getSearchTerms={statusSearchTerms}
+      disabled={disabled}
       disabledValues={disabledItems}
       placeholder="Select Status"
       searchPlaceholder="Search statuses"
