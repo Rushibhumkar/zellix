@@ -20,7 +20,7 @@ import Animated, {
   withSequence,
   FadeIn,
 } from "react-native-reanimated";
-import { color } from "../../const/color";
+import { color, crmHeaderGradient, hrmsHeaderGradient } from "../../const/color";
 import { inLeadStatus } from "../../utils/data";
 
 interface TSearchBar {
@@ -89,10 +89,7 @@ const SearchBar = ({
 
   return (
     <LinearGradient
-      // Start at the HRMS header's bottom colour for a seamless continuation.
-      colors={variant === "hrms" ? ["#4985F2", "#2E67BE"] : ["#2452FA", "#6CA8FF"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: variant === "hrms" ? 0 : 1, y: 1 }}
+      {...(variant === "hrms" ? hrmsHeaderGradient : crmHeaderGradient)}
       style={styles.gradientBox}
     >
       {/* <Animated.View style={[animatedSearchBox]}> */}

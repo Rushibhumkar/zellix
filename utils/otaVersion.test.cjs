@@ -5,17 +5,7 @@ const {
   formatOtaLabel,
   getNextOtaVersion,
   getOtaStatusState,
-  shouldShowOtaVersion,
 } = require("./otaVersion.ts");
-
-test("shouldShowOtaVersion is true only for sup_admin", () => {
-  assert.equal(shouldShowOtaVersion("sup_admin"), true);
-  assert.equal(shouldShowOtaVersion("sub_admin"), false);
-  assert.equal(shouldShowOtaVersion("hr"), false);
-  assert.equal(shouldShowOtaVersion("agent"), false);
-  assert.equal(shouldShowOtaVersion(undefined), false);
-  assert.equal(shouldShowOtaVersion(null), false);
-});
 
 test("formatOtaLabel and getNextOtaVersion handle separate OTA versions", () => {
   assert.match(OTA_VERSION, /^\d+\.\d+\.\d+$/);

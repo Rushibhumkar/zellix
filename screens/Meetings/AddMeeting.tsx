@@ -201,6 +201,7 @@ const AddMeeting = () => {
     values,
     errors,
     touched,
+    setFieldTouched,
     setFieldValue,
   } = useFormik({
     validationSchema: assignmentOnly ? undefined : addMeetingSchema,
@@ -669,7 +670,7 @@ const AddMeeting = () => {
                   }}
                   onSelect={(lead) => setSelectedLeadOption(lead)}
                   containerStyle={{ marginBottom: 15 }}
-                  onBlur={handleBlur("lead")}
+                  onBlur={() => void setFieldTouched("lead")}
                   initialValue={values?.lead}
                   isSearch
                   maxHeight={300}

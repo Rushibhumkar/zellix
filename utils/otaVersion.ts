@@ -1,11 +1,6 @@
-export const OTA_VERSION = "1.0.0";
+export const OTA_VERSION = "1.0.4";
 
 export type OtaLaunchState = "ota" | "embedded" | "dev";
-
-/** Restricts the My Profile OTA version indicator strictly to Super Admin. */
-export function shouldShowOtaVersion(role?: string | null): boolean {
-  return role === "sup_admin";
-}
 
 /** Formats the separate OTA version label shown beneath Logout. */
 export function formatOtaLabel(version: string = OTA_VERSION): string {

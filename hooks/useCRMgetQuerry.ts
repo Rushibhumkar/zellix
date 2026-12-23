@@ -203,13 +203,13 @@ export const useGetLeadInAddMeeting = ({
   return { ...res, data };
 };
 
-export const useGetLeadById = (id, summary = false, type = "lead") => {
+export const useGetLeadById = (id, summary = false, type = "lead", staleTime = 0) => {
   const { user } = useSelector(selectUser);
   let res = useQuery({
     queryKey: ["getLeadDetailById", id, user?._id, summary, type],
     queryFn: () => getLeadDetailById(id, summary, type),
-    staleTime: 0,
-    refetchOnMount: "always",
+    staleTime,
+    refetchOnMount: staleTime === 0 ? "always" : true,
     enabled: !!id,
   });
   return res;
@@ -253,7 +253,8 @@ export const useGetMeeting = ({
   startDate,
   endDate,
   sort,
-}: Omit<MeetingListParams, "pageParam">) => {
+  enabled = true,
+}: Omit<MeetingListParams, "pageParam"> & { enabled?: boolean }) => {
   const { user } = useSelector(selectUser);
   // return useQuery({
   //     queryKey: ['getLead'],
@@ -294,7 +295,7 @@ export const useGetMeeting = ({
         endDate,
         sort,
       }),
-    enabled: !!user?._id,
+    enabled: enabled && !!user?._id,
     initialPageParam: 1,
     refetchOnMount: "always",
     retry: (count, error: any) => ![401, 403, 404].includes(error?.response?.status) && count < 2,

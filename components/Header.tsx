@@ -11,7 +11,7 @@ import {
   View,
   ViewStyle,
 } from "react-native";
-import { color } from "../const/color";
+import { color, crmHeaderGradient } from "../const/color";
 import CustomText from "../myComponents/CustomText/CustomText";
 import {
   SafeAreaView,
@@ -131,12 +131,10 @@ const Header: React.FC<HeaderProps> = ({
     moduleName === "booking";
 
   return (
-    <View style={{ backgroundColor: "#2452FA" }}>
+    <View style={{ backgroundColor: crmHeaderGradient.colors[0] }}>
       {/* ✅ Gradient fully covers StatusBar area */}
       <LinearGradient
-        colors={["#2452FA", "#6CA8FF"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+        {...crmHeaderGradient}
         style={styles.gradientBackground}
       >
         <StatusBar translucent backgroundColor="transparent" style="light" />

@@ -10,7 +10,7 @@ import {
   ViewStyle,
 } from "react-native";
 import React, { ReactNode, useState } from "react";
-import { color } from "../../const/color";
+import { color, hrmsHeaderGradient } from "../../const/color";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import { StatusBar } from "expo-status-bar";
 import { CommonActions, useNavigation } from "@react-navigation/native";
@@ -119,9 +119,7 @@ const ContainerHRM = ({
   const HeaderHRM = () => {
     return (
       <LinearGradient
-        colors={["#2E67BE", "#4985F2"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
+        {...hrmsHeaderGradient}
         style={{
           paddingTop: Platform.OS === "ios" ? 60 : 48, // ✅ include StatusBar height
           flexDirection: "row",
@@ -198,9 +196,7 @@ const ContainerHRM = ({
   const GoBackHeaderHRM = () => {
     return (
       <LinearGradient
-        colors={["#2E67BE", "#4985F2"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
+        {...hrmsHeaderGradient}
         style={{
           paddingTop: 45,
           flexDirection: "row",

@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import React, { useEffect, useMemo, useState } from "react";
 import { Dropdown, MultiSelect } from "react-native-element-dropdown";
+import { Feather } from "@expo/vector-icons";
 import UpDownIcon from "../../assets/svg/UpDownIcon";
 import { color } from "../../const/color";
 import { useSelector } from "react-redux";
@@ -100,7 +101,12 @@ interface TDropdownRNE {
   disabledItems?: string[];
   excludedItems?: string[];
   showSelectedMembers?: boolean;
+  showSelectionStatus?: boolean;
   serverSearch?: boolean;
+  onBlur?: () => void;
+  placeholderStyle?: StyleProp<TextStyle>;
+  selectedStyle?: StyleProp<ViewStyle>;
+  selectedTextStyle?: StyleProp<TextStyle>;
 }
 
 const DropdownRNE = ({
@@ -140,7 +146,12 @@ const DropdownRNE = ({
   excludedItems = [],
   onSelect,
   showSelectedMembers = true,
+  showSelectionStatus = false,
   serverSearch = false,
+  onBlur,
+  placeholderStyle,
+  selectedStyle,
+  selectedTextStyle,
 }: TDropdownRNE) => {
   //
   const { height: windowHeight } = useWindowDimensions();
@@ -173,27 +184,36 @@ const DropdownRNE = ({
   const [open, setOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
 
-  const renderItem = (item) => {
-    const isDisabled = Boolean(item.disabledReason) || disabledItems.includes(item?.[keyValueGetOnSelect]);
+  const renderItem = (item, selected) => {
+    const isDisabled = (Boolean(item.disabledReason) || disabledItems.includes(item?.[keyValueGetOnSelect])) &&
+      !(isMultiSelect && selected);
     const appearance = getOptionAppearance?.(item?.[keyValueGetOnSelect]);
     return (
-      <View style={styles.item} accessibilityState={{ disabled: isDisabled }}>
+      <View style={styles.item} accessibilityState={{ disabled: isDisabled, selected: Boolean(selected) }}>
         {appearance && (
           <View style={[styles.optionIcon, isDisabled && { opacity: 0.5 }]}>
             {appearance.icon}
           </View>
         )}
-        <CustomText
-          style={[
-            styles.textItem,
-            { color: isDisabled ? "#aaa" : appearance?.color ?? color.mainTxtColor },
-          ]}
-        >
-          {item.searchLabel}
-        </CustomText>
-        {!!item.disabledReason && <CustomText style={{ fontSize: 11, color: "#64748B" }}>
-          {item.disabledReason}
-        </CustomText>}
+        <View style={{ flex: 1 }}>
+          <CustomText
+            style={[
+              styles.textItem,
+              { color: isDisabled ? "#64748B" : appearance?.color ?? color.mainTxtColor },
+            ]}
+          >
+            {item.displayLabel}
+          </CustomText>
+          {!!item.disabledReason && <CustomText style={{ fontSize: 11, color: "#64748B" }}>
+            {item.disabledReason}
+          </CustomText>}
+        </View>
+        {Boolean(selected) && (
+          <View style={styles.selectionStatus}>
+            <Feather name="check" size={16} color={color.mainTxtColor} />
+            {showSelectionStatus && <CustomText style={styles.selectionStatusText}>Selected</CustomText>}
+          </View>
+        )}
       </View>
     );
   };
@@ -207,7 +227,7 @@ const DropdownRNE = ({
   ).map((item) => ({
     ...item,
     displayLabel: item.optionLabel || item[isMultiSelect ? "name" : keyValueShowInBox],
-    searchLabel: item.optionLabel || item[keyValueShowInBox],
+    searchLabel: item.searchLabel || item.optionLabel || item[keyValueShowInBox],
   }));
   const selectedAppearance = typeof value === "string" && value
     ? getOptionAppearance?.(value)
@@ -281,7 +301,10 @@ const DropdownRNE = ({
           )}
           renderItem={renderItem}
           onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
+          onBlur={() => {
+            setOpen(false);
+            onBlur?.();
+          }}
           dropdownPosition={keepSearchAboveKeyboard ? "auto" : dropdownPosition ?? "auto"}
           containerStyle={{
             borderRadius: 10,
@@ -330,10 +353,13 @@ const DropdownRNE = ({
         <MultiSelect
           mode={mode}
           style={[styles.dropdown, dropdownStyle]}
-          placeholderStyle={styles.placeholderStyle}
+          placeholderStyle={[styles.placeholderStyle, placeholderStyle]}
           selectedStyle={
-            showSelectedMembers ? { borderRadius: 12 } : { display: "none" }
+            showSelectedMembers
+              ? [{ borderRadius: 12 }, selectedStyle]
+              : { display: "none" }
           }
+          selectedTextStyle={selectedTextStyle}
           searchPlaceholderTextColor={color.strokeColor}
           inputSearchStyle={[
             styles.inputSearchStyle,
@@ -341,6 +367,7 @@ const DropdownRNE = ({
           ]}
           iconStyle={styles.iconStyle}
           search={isSearch}
+          searchQuery={searchQuery}
           data={
             !serverSearch && searchText.trim()
               ? validData?.filter((item) =>
@@ -350,12 +377,16 @@ const DropdownRNE = ({
                 )
               : validData
           }
+          maxHeight={compactHeight ?? maxHeight}
+          keyboardAvoiding={keepSearchAboveKeyboard ? true : undefined}
+          inverted={keepSearchAboveKeyboard ? false : undefined}
           labelField="displayLabel"
+          searchField="searchLabel"
           valueField={keyValueGetOnSelect} //jis key ko set krna h
           placeholder={
             placeholder ? placeholder : label ? label : "placeholder"
           }
-          searchPlaceholder="Search..."
+          searchPlaceholder={searchPlaceholder}
           value={selected}
           onChange={(item) => {
             const unavailable = new Set(validData
@@ -380,8 +411,11 @@ const DropdownRNE = ({
           disable={disabled} // 👈 ADD
           pointerEvents={disabled ? "none" : "auto"} // 👈 ADD
           renderItem={renderItem}
-          onFocus={() => setOpen((prev) => !prev)}
-          onBlur={() => setOpen((prev) => !prev)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => {
+            setOpen(false);
+            onBlur?.();
+          }}
           dropdownPosition={dropdownPosition ?? "auto"}
           flatListProps={{
             ListEmptyComponent: (
@@ -391,15 +425,20 @@ const DropdownRNE = ({
                   alignItems: "center",
                   flex: 1,
                   padding: 20,
+                  minHeight: 100,
                 }}
               >
-                <CustomText
-                  fontSize={16}
-                  fontWeight="500"
-                  color={color.mainTxtColor}
-                >
-                  No Data Found
-                </CustomText>
+                {!isLoading ? (
+                  <CustomText
+                    fontSize={16}
+                    fontWeight="500"
+                    color={color.mainTxtColor}
+                  >
+                    No Data Found
+                  </CustomText>
+                ) : (
+                  <ActivityIndicator />
+                )}
               </View>
             ),
             onEndReached: onEndReached,
@@ -412,7 +451,7 @@ const DropdownRNE = ({
           containerStyle={{
             borderRadius: 10,
             paddingVertical: 5,
-            maxHeight: 300,
+            maxHeight: compactHeight ?? 300,
           }}
         />
       )}
@@ -445,8 +484,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   textItem: {
-    flex: 1,
     fontSize: 15,
+    color: color.mainTxtColor,
+  },
+  selectionStatus: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginLeft: 8,
+  },
+  selectionStatusText: {
+    marginLeft: 4,
+    fontSize: 12,
     color: color.mainTxtColor,
   },
   placeholderStyle: {

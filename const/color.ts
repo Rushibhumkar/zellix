@@ -41,3 +41,18 @@ export const color = {
 
   borderColor: "#739FE133",
 };
+
+const headerGradientDirection = {
+  start: { x: 0, y: 0.5 },
+  end: { x: 1, y: 0.5 },
+};
+
+export const crmHeaderGradient = {
+  ...headerGradientDirection,
+  colors: ["#2452FA", "#6CA8FF"] as const,
+};
+
+export const hrmsHeaderGradient = {
+  ...headerGradientDirection,
+  colors: [color.mainTxtColor, color.color1] as const,
+};

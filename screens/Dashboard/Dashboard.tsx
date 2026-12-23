@@ -60,10 +60,9 @@ import { checkPermission } from "../../utils/commonFunctions";
 import CallingDataQuality from "../../components/Dashboard/CallingDataQuality";
 import LeadStatusScroller from "../../components/Dashboard/LeadStatusScroller";
 import MeetingStatusScroller from "../../components/Dashboard/MeetingStatusScroller";
-import UpcomingMeetings from "../../components/Dashboard/UpcomingMeetings";
+import QuickDashboardHighlights from "../../components/Dashboard/QuickDashboardHighlights";
 import TeamDashboard from "../../components/Dashboard/TeamDashboard";
 import BookingStatusScroller from "../../components/Dashboard/BookingStatusScroller";
-import FollowUpsCard from "../../components/Dashboard/FollowUpsCard";
 import { myConsole } from "../../hooks/useConsole";
 import BookingCard from "../../components/Dashboard/BookingCard";
 
@@ -640,23 +639,15 @@ const Dashboard = () => {
             />
           ) : (
             <>
-              <View
-                style={{
-                  padding: 20,
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  gap: 20,
-                  justifyContent: "space-between",
-                }}
-              >
-                <Card item={dashboardCount} loading={loadingDashboardCount} />
-              </View>
+              <Card item={dashboardCount} loading={loadingDashboardCount} />
 
-              <FollowUpsCard onRefresh={refreshing} />
+              <QuickDashboardHighlights
+                refreshing={refreshing}
+                canViewMeetings={canViewMeetings}
+              />
 
               <LeadStatusScroller />
               {canViewMeetings && <MeetingStatusScroller />}
-              {canViewMeetings && <UpcomingMeetings refreshing={refreshing} />}
               {canViewBookings && <BookingStatusScroller />}
 
               {isShowGraphs && (

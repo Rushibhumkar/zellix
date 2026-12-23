@@ -1,16 +1,14 @@
 import { StyleSheet, Text, View } from "react-native";
 import React from "react";
 import CustomText from "../../../myComponents/CustomText/CustomText";
-import { color } from "../../../const/color";
+import { color, crmHeaderGradient } from "../../../const/color";
 import { LinearGradient } from "expo-linear-gradient";
 import SlideFadeIn from "../../../utils/animations/SlideFadeIn";
 
 const HeaderCategoryExpense = () => {
   return (
     <LinearGradient
-      colors={["#2E67BE", "#4985F2"]}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
+      {...crmHeaderGradient}
       style={[
         {
           paddingHorizontal: 16,

@@ -1,5 +1,5 @@
 import { fetchPreparedLeads } from "../../utils/todayTasksPreparation";
-import { readLeadData } from "../../utils/leadReadRetry";
+import { readLeadData, retryLeadRead } from "../../utils/leadReadRetry";
 import { isCancel } from "axios";
 import type { LeadRequestTiming } from "../../utils/leadSavePerformance";
 import { axiosInstance } from "../authApi/axiosInstance";
@@ -352,6 +352,10 @@ export const updateLeadNote = ({ id, noteId, note, type }: {
   id: string; noteId: string; note: string; type?: string;
 }) => axiosInstance.put(`${collectionApi(type)}/notes/${id}/${noteId}`, { note });
 
+export const deleteLeadNote = ({ id, noteId, type }: {
+  id: string; noteId: string; type?: string;
+}) => axiosInstance.delete(`${collectionApi(type)}/notes/${id}/${noteId}`);
+
 export const leadWriteErrorMessage = (error: any, fallback: string) => {
   const response = error?.response?.data;
   const message = typeof response === "string" ? response : response?.message;
@@ -398,25 +402,19 @@ export const deleteLeadsByIds = async (ids: string[]) => {
 };
 // claimLead
 
-const fetchLatestMeetings = async (id) => {
-  try {
-    const res = await axiosInstance.get(`/api/meeting/getLatestMeetings/${id}`);
-    return {
-      meetings: res?.data?.data || [],
-      totalMeetings: res?.data?.totalMeetings ?? res?.data?.data?.length ?? 0,
-    };
-  } catch (err) {
-    throw err;
-  }
+const fetchLatestMeetings = async (id: string) => {
+  const { data } = await axiosInstance.get(`/api/meeting/getLatestMeetings/${id}`);
+  const meetings = data?.data ?? [];
+  return { meetings, totalMeetings: data?.totalMeetings ?? meetings.length };
 };
 
-export const useLatestMeetings = (id) => {
+export const useLatestMeetings = (id: string) => {
   const { user } = useSelector(selectUser);
   return useQuery({
-    queryKey: ["latestMeetings", id, user?._id],
-    staleTime: 0,
-    refetchOnMount: "always",
+    queryKey: [queryKeyCRM.getMeeting, "latestMeetings", id, user?._id],
+    staleTime: 60_000,
     queryFn: () => fetchLatestMeetings(id),
-    enabled: !!id, // Prevents query from running if id is not provided
+    enabled: Boolean(id && user?._id),
+    retry: retryLeadRead,
   });
 };

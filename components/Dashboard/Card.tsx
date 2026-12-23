@@ -6,10 +6,9 @@ import SkeletonView from "../../myComponents/SkeletonView/SkeletonView";
 import Feather from "react-native-vector-icons/Feather";
 import MaterialCommunityIcons from "react-native-vector-icons/MaterialCommunityIcons";
 import { routeMeeting, routeRSVP } from "../../utils/routes";
-import { sizes } from "../../const";
 import { LinearGradient } from "expo-linear-gradient";
 import { formatCount } from "../../utils/commonFunctions";
-import { color } from "../../const/color";
+import { color, crmHeaderGradient } from "../../const/color";
 
 const Card = ({ item, loading }: any) => {
   const { navigate } = useNavigation();
@@ -121,9 +120,7 @@ const Card = ({ item, loading }: any) => {
   return (
     <LinearGradient
       style={styles.wrapper}
-      colors={["#2452faff", "#7aadfa"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      {...crmHeaderGradient}
     >
       <View style={styles.row}>
         <SingleCard
@@ -167,9 +164,8 @@ const Card = ({ item, loading }: any) => {
 
 const styles = StyleSheet.create({
   wrapper: {
-    width: sizes.width,
-    marginLeft: -20,
-    marginTop: -20,
+    width: "100%",
+    marginBottom: 20,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
     paddingHorizontal: 12,

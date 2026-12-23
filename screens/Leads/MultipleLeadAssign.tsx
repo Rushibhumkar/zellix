@@ -42,6 +42,7 @@ interface AssignmentProps {
   role?: string;
   hasPersonal?: boolean;
   hasDealBooked?: boolean;
+  assignRecords?: (ids: string[], assignee: string, asFresh: boolean) => Promise<{ data: { message?: string } }>;
   onClose: () => void;
   onAssigned: (message: string) => void;
 }
@@ -97,6 +98,7 @@ export default function MultipleLeadAssign({
   role,
   hasPersonal,
   hasDealBooked,
+  assignRecords,
   onClose,
   onAssigned,
 }: AssignmentProps) {
@@ -111,7 +113,8 @@ export default function MultipleLeadAssign({
   const isHr = role === "hr";
   const canIncludeProtectedRecords = role === "sup_admin" || role === "sub_admin";
   const recordLabel =
-    type === "calling_data"
+    assignRecords ? selected.length === 1 ? "Record" : "Records"
+      : type === "calling_data"
       ? "Calling Data"
       : selected.length === 1
         ? "Lead"
@@ -167,7 +170,7 @@ export default function MultipleLeadAssign({
     setError("");
     let message: string;
     try {
-      const { data } = await leadAssignById(
+      const { data } = await (assignRecords ? assignRecords(selected, assign, assignAsFresh) : leadAssignById(
         {
           leads: selected,
           assign,
@@ -176,7 +179,7 @@ export default function MultipleLeadAssign({
           includeDealBooked: canIncludeProtectedRecords && includeDealBooked,
         },
         type,
-      );
+      ));
       message = data?.message || "Assignment completed";
     } catch (err) {
       const response = err?.response?.data;
@@ -293,11 +296,22 @@ export default function MultipleLeadAssign({
             )}
             <AssignmentOption
               title="Assign as fresh lead"
-              description="Hide previous notes, follow-ups, status history and activities from the new member. Only Super Admin and Sub Admin can see all previous history. Leave unchecked to share existing history."
+              description={assignRecords
+                ? "Hide previous notes, follow-ups, status history and activities from the new assignee."
+                : "Hide previous notes, follow-ups, status history and activities from the new member. Only Super Admin and Sub Admin can see all previous history. Leave unchecked to share existing history."}
               checked={assignAsFresh}
-              onChange={setAssignAsFresh}
+              onChange={assignRecords ? () => setAssignAsFresh(true) : setAssignAsFresh}
               disabled={isSaving}
             />
+            {assignRecords && (
+              <AssignmentOption
+                title="Assign with existing history"
+                description="Give the new assignee access to previous notes, follow-ups, status history and activities."
+                checked={!assignAsFresh}
+                onChange={() => setAssignAsFresh(false)}
+                disabled={isSaving}
+              />
+            )}
             <Text style={styles.info}>
               The selected team member will be notified and assigned records
               will appear in their list.

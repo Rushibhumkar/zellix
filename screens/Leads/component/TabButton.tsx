@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React from "react";
 import {
   View,
   StyleSheet,
@@ -13,19 +13,16 @@ interface TTabButton {
   onTabPress?: (v: number) => void;
   activeTab?: number;
   setActiveTab?: (v: number) => void;
+  disabled?: boolean;
 }
 
-const TabButton = ({ onTabPress, activeTab, setActiveTab }: TTabButton) => {
+const TabButton = ({ onTabPress, activeTab, setActiveTab, disabled = false }: TTabButton) => {
   const handlePress = (tabIndex: number) => {
     setActiveTab && setActiveTab(tabIndex);
     if (onTabPress) {
       onTabPress(tabIndex);
     }
   };
-
-  useEffect(() => {
-    setActiveTab && setActiveTab(activeTab);
-  }, [activeTab]);
 
   const tabs = [
     { id: 1, label: "Overview" },
@@ -47,8 +44,9 @@ const TabButton = ({ onTabPress, activeTab, setActiveTab }: TTabButton) => {
             activeTab === tab.id && styles.activeTabShadow,
           ]}
           onPress={() => handlePress(tab.id)}
+          disabled={disabled}
           accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === tab.id }}
+          accessibilityState={{ selected: activeTab === tab.id, disabled }}
           activeOpacity={0.6}
         >
           <CustomText
@@ -125,16 +123,6 @@ const styles = StyleSheet.create({
   },
   activeTabText: {
     color: "#ffffffff",
-    fontWeight: "700",
-    ...Platform.select({
-      ios: {
-        fontFamily: "System",
-        fontWeight: "700",
-      },
-      android: {
-        fontFamily: "sans-serif-medium",
-      },
-    }),
   },
 });
 

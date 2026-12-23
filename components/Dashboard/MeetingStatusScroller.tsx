@@ -1,16 +1,14 @@
+import DashboardStatusTile from "./DashboardStatusTile";
 import React from "react";
 import {
   ScrollView,
-  TouchableOpacity,
   View,
   Text,
   StyleSheet,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { Feather } from "@expo/vector-icons";
 import { useDispatch } from "react-redux";
 import { setMeetingQueryKey } from "../../redux/userSlice";
-import { color } from "../../const/color";
 
 const meetingFilters = [
   { _id: "cancelled", name: "Cancelled", icon: "x-circle", type: "status" },
@@ -32,7 +30,13 @@ const meetingFilters = [
   // { _id: "assignedAt", name: "Assign Time", icon: "user-plus", type: "date" },
 ];
 
-const CARD_WIDTH = 80;
+
+const meetingTones: Record<string, string> = {
+  cancelled: "deal_cancelled",
+  schedule: "meeting_scheduled",
+  conducted: "meeting_done",
+  reschedule: "re_assigned",
+};
 
 const MeetingCard = ({
   item,
@@ -41,14 +45,7 @@ const MeetingCard = ({
   item: (typeof meetingFilters)[0];
   onPress: () => void;
 }) => (
-  <TouchableOpacity activeOpacity={0.75} onPress={onPress} style={styles.card}>
-    <View style={styles.iconWrapper}>
-      <Feather name={item.icon as any} size={20} color="#2E67BE" />
-    </View>
-    <Text style={styles.label} numberOfLines={2}>
-      {item.name}
-    </Text>
-  </TouchableOpacity>
+  <DashboardStatusTile label={item.name} icon={item.icon} status={meetingTones[item._id] ?? item._id} onPress={onPress} />
 );
 
 const MeetingStatusScroller = () => {
@@ -106,37 +103,5 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     gap: 10,
-  },
-  card: {
-    width: CARD_WIDTH,
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-    shadowColor: color.mainTxtColor,
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-    elevation: 9,
-  },
-  iconWrapper: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: "#E8EEF7",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  label: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: "#2F3A4A",
-    textAlign: "center",
-    lineHeight: 13,
   },
 });

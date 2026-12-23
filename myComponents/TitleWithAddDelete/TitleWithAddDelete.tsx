@@ -15,7 +15,7 @@ import {
   View,
 } from "react-native";
 import EditIcon from "../../assets/svg/EditIcon";
-import { color } from "../../const/color";
+import { color, crmHeaderGradient } from "../../const/color";
 import CustomText from "../CustomText/CustomText";
 import { LinearGradient } from "expo-linear-gradient";
 import { iconWrapperStyle, shadowPrimaryColor } from "../../const/globalStyle";
@@ -74,9 +74,7 @@ const TitleWithAddDelete = ({
 }: TTitleWithAddDelete) => {
   return (
     <LinearGradient
-      colors={["#2b58f7ff", "#6CA8FF"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      {...crmHeaderGradient}
       style={[
         styles.gradientBackground,
         { paddingBottom: arrLength > 0 ? 6 : 10 },

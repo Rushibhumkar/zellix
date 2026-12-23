@@ -98,7 +98,7 @@ const NotesCard = ({
                 <View style={styles.actionRow}>
                   <TouchableOpacity
                     style={styles.iconBtn}
-                    onPress={() => onDelete(item?.notesId || item?._id)}
+                    onPress={() => onDelete(item?._id || item?.notesId)}
                   >
                     <MaterialIcons
                       name="delete-outline"

@@ -43,6 +43,7 @@ const Remainders = () => {
     isError,
     refetch,
     isFetching,
+    isRefetching,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -56,6 +57,18 @@ const Remainders = () => {
   // myConsole("remindersss", reminders);
 
   const navigation = useNavigation();
+
+  const openReminderDetails = (lead?: { _id?: string; type?: string }) => {
+    if (!lead?._id) return;
+    navigation.navigate("ReminderLeadDetails", {
+      screen: "LeadsDetails",
+      params: {
+        item: { _id: lead._id },
+        selectLeadType: lead.type === "calling_data" ? "calling_data" : "lead",
+        from: "reminders",
+      },
+    });
+  };
 
   const upcomingCount = reminders.filter(
     (i: any) => i?.status === "pending",
@@ -182,8 +195,8 @@ const Remainders = () => {
         contentContainerStyle={{ paddingBottom: 120 }}
         refreshControl={
           <RefreshControl
-            refreshing={isLoading && isFetching}
-            onRefresh={refetch}
+            refreshing={isRefetching}
+            onRefresh={() => void refetch({ cancelRefetch: false })}
           />
         }
         ListEmptyComponent={
@@ -211,21 +224,7 @@ const Remainders = () => {
               <TouchableOpacity
                 style={styles.card}
                 activeOpacity={0.7}
-                onPress={async () => {
-                  if (!item?.leadId?._id) return;
-                  // if (item?.status?.toLowerCase()?.trim() === "missed") {
-                  //   await handleMarkReminderComplete(item._id);
-                  // }
-                  navigation.navigate("allLead2", {
-                    screen: "LeadsDetails",
-                    params: {
-                      item: { _id: item.leadId._id },
-                      selectLeadType: item.leadId.type === "calling_data" ? "calling_data" : "lead",
-                      from: "reminders",
-                      remindersActiveTab: activeTab,
-                    },
-                  });
-                }}
+                onPress={() => openReminderDetails(item?.leadId)}
               >
                 {/* LEFT */}
                 <View style={styles.left}>
@@ -295,25 +294,7 @@ const Remainders = () => {
             <TouchableOpacity
               style={styles.card}
               activeOpacity={0.7}
-              onPress={async () => {
-                if (!item?.leadId?._id) return;
-                // if (
-                //   ["pending", "missed"].includes(
-                //     item?.status?.toLowerCase()?.trim(),
-                //   )
-                // ) {
-                //   await handleMarkReminderComplete(item._id);
-                // }
-                navigation.navigate("allLead2", {
-                  screen: "LeadsDetails",
-                  params: {
-                    item: { _id: item.leadId._id },
-                    selectLeadType: item.leadId.type === "calling_data" ? "calling_data" : "lead",
-                    from: "reminders",
-                    remindersActiveTab: activeTab,
-                  },
-                });
-              }}
+              onPress={() => openReminderDetails(item?.leadId)}
             >
               {/* LEFT */}
               <View style={styles.left}>
@@ -378,8 +359,8 @@ const Remainders = () => {
           );
         }}
         onEndReached={() => {
-          if (hasNextPage && !isFetchingNextPage) {
-            fetchNextPage();
+          if (hasNextPage && !isFetching) {
+            void fetchNextPage({ cancelRefetch: false });
           }
         }}
         onEndReachedThreshold={0.5}

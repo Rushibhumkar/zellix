@@ -9,7 +9,7 @@ import {
 import React from "react";
 import CustomText from "../../myComponents/CustomText/CustomText";
 import { Feather, Ionicons } from "@expo/vector-icons";
-import { color } from "../../const/color";
+import { color, hrmsHeaderGradient } from "../../const/color";
 import { iconWrapperStyle, shadowPrimaryColor } from "../../const/globalStyle";
 import { LinearGradient } from "expo-linear-gradient";
 import SlideFadeIn from "../../utils/animations/SlideFadeIn";
@@ -55,9 +55,7 @@ const TitleHRM = ({
       {!!onPressFilter && (
         <SlideFadeIn from={-10}>
           <LinearGradient
-            colors={["#2E67BE", "#4985F2"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
+            {...hrmsHeaderGradient}
             style={{
               borderRadius: 12,
               padding: 6,

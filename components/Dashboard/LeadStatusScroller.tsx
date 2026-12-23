@@ -1,15 +1,13 @@
+import DashboardStatusTile from "./DashboardStatusTile";
 import React from "react";
 import {
   ScrollView,
-  TouchableOpacity,
   View,
   Text,
   StyleSheet,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { Feather } from "@expo/vector-icons";
 import { routeLead } from "../../utils/routes";
-import { color } from "../../const/color";
 import { selectUser, setLeadQueryKey } from "../../redux/userSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { roleEnum } from "../../utils/data";
@@ -65,7 +63,6 @@ const allLeadsFilterStatuses = [
   { _id: "lost", name: "Lost Leads", icon: "x-circle" },
 ];
 
-const CARD_WIDTH = 80;
 
 const StatusCard = ({
   item,
@@ -74,14 +71,7 @@ const StatusCard = ({
   item: (typeof allLeadsFilterStatuses)[0];
   onPress: () => void;
 }) => (
-  <TouchableOpacity activeOpacity={0.75} onPress={onPress} style={styles.card}>
-    <View style={styles.iconWrapper}>
-      <Feather name={item.icon as any} size={20} color="#2E67BE" />
-    </View>
-    <Text style={styles.label} numberOfLines={2}>
-      {item.name}
-    </Text>
-  </TouchableOpacity>
+  <DashboardStatusTile label={item.name} icon={item.icon} status={item._id === "my_leads" ? "assign" : item._id === "my_calling_data" ? "contacted" : item._id} onPress={onPress} />
 );
 
 const LeadStatusScroller = () => {
@@ -206,37 +196,5 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
     marginBottom: 10,
-  },
-  card: {
-    width: CARD_WIDTH,
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-    shadowColor: color.mainTxtColor,
-    shadowOpacity: 0.15,
-    shadowRadius: 2,
-    shadowOffset: {
-      width: 0,
-      height: 3, // ← positive value = shadow niche
-    },
-    elevation: 9,
-  },
-  iconWrapper: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: "#E8EEF7",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  label: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: "#2F3A4A",
-    textAlign: "center",
-    lineHeight: 13,
   },
 });

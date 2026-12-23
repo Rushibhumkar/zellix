@@ -24,10 +24,11 @@ import {
   TextInput,
   StyleSheet,
   AppState,
-  TouchableWithoutFeedback,
   Platform,
   Modal,
   Alert,
+  BackHandler,
+  DeviceEventEmitter,
 } from "react-native";
 import ModalWithBlur from "../../myComponentsHRM/ModalWithBlur/ModalWithBlur";
 import { useDispatch, useSelector } from "react-redux";
@@ -51,9 +52,9 @@ import { selectUser, setCallDetect } from "../../redux/userSlice";
 import {
   canClaimAssignedLead,
   collectionApi,
+  deleteLeadNote,
   leadStatusUpdate,
   leadWriteErrorMessage,
-  useLatestMeetings,
 } from "../../services/rootApi/leadApi";
 import {
   addManualLeadPositiveStatuses,
@@ -235,6 +236,7 @@ const LeadsDetails = () => {
 
   const modalNote = useModal();
   const [activeTab, setActiveTab] = useState(1);
+  const [refreshingDetails, setRefreshingDetails] = useState(false);
   const [followupNoteId, setFollowupNoteId] = useState<string | null>(null);
   useEffect(() => {
     if (activeTab !== 2) setFollowupNoteId(null);
@@ -246,13 +248,11 @@ const LeadsDetails = () => {
   const selectLeadType = params?.selectLeadType ?? details?.type;
 
   const from = params?.from;
-  const remindersActiveTab = params?.remindersActiveTab;
   //detail nam se state btao waha leadDetailById ka data save kro ##start
   // const { data: detail, isLoading: isLoadingQuery } = useGetLeadDetail(params?.item?._id);
   const {
     data: detail,
     isLoading: isLoadingQuery,
-    isRefetching,
     isError: isLeadDetailError,
     error: leadDetailError,
     refetch: refetchLeadDetail,
@@ -260,14 +260,35 @@ const LeadsDetails = () => {
     params?.item?._id,
     true,
     params?.selectLeadType ?? params?.item?.type,
+    60_000,
   );
+  const noteRecordType = detail?.type ?? selectLeadType;
+  const activityRecordId = detail?._id || details?._id;
+
+  useEffect(() => {
+    if (!user?._id || !activityRecordId) return;
+    const subscription = DeviceEventEmitter.addListener("lead-followups-refresh", () => {
+      void queryClient.invalidateQueries({ queryKey: ["leadFollowups", user._id, activityRecordId] });
+    });
+    return () => subscription.remove();
+  }, [activityRecordId, queryClient, user?._id]);
+
+  const refreshDetails = async () => {
+    setRefreshingDetails(true);
+    try {
+      if (activeTab === 2) await notesHistory.refetch({ cancelRefetch: false });
+      else await refetchLeadDetail({ cancelRefetch: false });
+    } finally {
+      setRefreshingDetails(false);
+    }
+  };
   const notesHistory = useLeadHistory(
     details?._id,
     user?._id,
     "notes",
     activeTab === 2,
     detail?.updatedAt,
-    selectLeadType,
+    noteRecordType,
   );
   const [focusedNote, setFocusedNote] = useState<any>(null);
   useEffect(() => {
@@ -328,13 +349,26 @@ const LeadsDetails = () => {
   const canShowCancelBtn =
     appSettingsData?.data?.calling?.canDismissStatusModalAfterCall ?? true;
 
-  const useLatest = useLatestMeetings(params?.item?._id);
 
   const dispatch = useDispatch();
   const [isVisible, setIsVisible] = useState(false);
   const [message, setMessage] = useState(false);
   const [timePickerKey, setTimePickerKey] = useState(0);
+  const [headerBottom, setHeaderBottom] = useState(0);
   const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const closeActionsMenu = () => setShowActionsMenu(false);
+  useEffect(() => {
+    if (!showActionsMenu) return;
+    if (!focused || activeTab !== 1) {
+      setShowActionsMenu(false);
+      return;
+    }
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setShowActionsMenu(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [showActionsMenu, activeTab, focused]);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showFolderModal, setShowFolderModal] = useState(false);
 
@@ -977,23 +1011,37 @@ const LeadsDetails = () => {
     }
   }, [detail?._id]);
 
-  const deleteNotes = async (notesId: any) => {
+  const refreshNotesAfterWrite = () => {
+    setFocusedNote(null);
+    void queryClient.invalidateQueries({
+      queryKey: ["leadHistory", detail?._id || details?._id, user?._id, "notes"],
+    });
+  };
+
+  const deleteNotes = async (notesId: string) => {
+    if (!detail?._id || isLoadingDelete) return;
+    setIsLoadingDelete(notesId);
     try {
-      setIsLoadingDelete(notesId);
-
-      const res = await axiosInstance.delete(
-        `api/lead/notes/${detail?._id}/${notesId}`,
-      );
-
-      toast.success(res?.data?.message || "Note deleted successfully");
-
-      refetchLeadDetail();
-    } catch (err: any) {
-      myConsole("errrrr", err);
-      toast.error(err?.response?.data?.message || "Failed to delete note");
+      const response = await deleteLeadNote({
+        id: detail._id,
+        noteId: notesId,
+        type: noteRecordType,
+      });
+      toast.success(response.data?.message || "Note deleted successfully");
+      refreshNotesAfterWrite();
+    } catch (error) {
+      toast.error(leadWriteErrorMessage(error, "Failed to delete note."));
     } finally {
-      setIsLoadingDelete("");
+      setIsLoadingDelete(null);
     }
+  };
+
+  const confirmDeleteNote = (notesId: string) => {
+    if (!notesId || !detail?._id || isLoadingDelete) return;
+    Alert.alert("Delete note?", "This note will be permanently deleted.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => void deleteNotes(notesId) },
+    ]);
   };
 
   const hitCreateCallLog = async (
@@ -1168,7 +1216,7 @@ const LeadsDetails = () => {
     if (closeStatusTimer.current) clearTimeout(closeStatusTimer.current);
     const closeOuter = () => {
       closeStatusTimer.current = null;
-      setShowActionsMenu(false);
+      closeActionsMenu();
       setShowChangeStatusPopup(false);
       setIsStatusPopupFromCall(false);
       setCallBackOutcomeMode("negative");
@@ -1497,7 +1545,7 @@ const LeadsDetails = () => {
 
   useEffect(() => {
     if (showChangeStatusPopup) {
-      setShowActionsMenu(false);
+      closeActionsMenu();
       // The visible-UI layout lease is already acquired before releasing the
       // dial intent lease, so a due reminder cannot race this modal hand-off.
       endCallUi();
@@ -1534,95 +1582,34 @@ const LeadsDetails = () => {
     user?.role === roleEnum?.sub_admin;
 
   const handleLeadDetailsBack = () => {
-    if (from === "reminders") {
-      navigation.navigate("Reminders", { remindersActiveTab });
-    } else if (from === "callLogs" || from === "notifications") {
+    if (from === "dataListing" && navigation.canGoBack()) {
+      navigation.goBack();
+    } else if (from === "reminders") {
+      const reminderStack = navigation.getParent();
+      if (reminderStack?.canGoBack()) reminderStack.goBack();
+      else navigation.goBack();
+    } else if (from === "callLogs" || from === "notifications" || from === "dashboardFollowUp") {
       navigation.goBack();
     } else {
       navigate(routeLead.allLead, { tabType: selectLeadType ?? detail?.type });
     }
   };
 
-  if (isLoadingQuery) {
-    const isCallingData = selectLeadType === "calling_data";
-    return (
-      <Container>
-        <Header
-          title={isCallingData ? "Calling Data Info" : "Lead Details"}
-          onBack={handleLeadDetailsBack}
-        />
-        <DetailsLoading
-          label={
-            isCallingData ? "Loading calling data" : "Loading lead details"
-          }
-        />
-      </Container>
-    );
-  }
-
   const leadDetailErrorStatus = (leadDetailError as any)?.response?.status;
   const leadDetailUnavailable =
     !detail?._id ||
     (isLeadDetailError && [403, 404].includes(leadDetailErrorStatus));
 
-  if (leadDetailUnavailable) {
-    const unavailableMessage =
-      leadDetailErrorStatus === 403
-        ? "You do not have permission to view this lead."
-        : leadDetailErrorStatus === 404 || !isLeadDetailError
-          ? "Lead details were not found."
-          : "Unable to load lead details. Please try again.";
+  const isCallingData = noteRecordType === "calling_data";
+  const detailsReady = !isLoadingQuery && !leadDetailUnavailable;
+  const unavailableMessage =
+    leadDetailErrorStatus === 403
+      ? "You do not have permission to view this lead."
+      : leadDetailErrorStatus === 404 || !isLeadDetailError
+        ? "Lead details were not found."
+        : "Unable to load lead details. Please try again.";
 
-    return (
-      <Container>
-        <Header title="Lead Details" onBack={handleLeadDetailsBack} />
-        <View
-          style={{
-            flex: 1,
-            alignItems: "center",
-            justifyContent: "center",
-            paddingHorizontal: 28,
-          }}
-        >
-          <MaterialIcons
-            name="info-outline"
-            size={42}
-            color={color.mainTxtColor}
-          />
-          <CustomText
-            style={{
-              color: color.mainTxtColor,
-              fontSize: 16,
-              textAlign: "center",
-              marginTop: 12,
-              marginBottom: 20,
-            }}
-          >
-            {unavailableMessage}
-          </CustomText>
-          {leadDetailErrorStatus !== 403 && leadDetailErrorStatus !== 404 && (
-            <CustomBtn
-              title="Try Again"
-              onPress={() => refetchLeadDetail()}
-              containerStyle={{ width: "100%", marginBottom: 12 }}
-            />
-          )}
-          <CustomBtn
-            title="Go Back"
-            onPress={handleLeadDetailsBack}
-            containerStyle={{ width: "100%" }}
-          />
-        </View>
-      </Container>
-    );
-  }
-
-  // myConsole("tdForFUTtt", tdForFUT);
-  // myConsole("detail?", detail);
-  // myConsole("additionalQuestions =>", detail?.additionalQuestions);
-  // myConsole("additionalQuestionsv2 =>", detail?.additionalQuestionsV2);
-  // myConsole("canShowCancelBtnnn", canShowCancelBtn);
-  return (
+  const detailsContent = detailsReady ? (
     <>
       <MultipleLeadAssign
         selected={assignableRecord?._id ? [assignableRecord._id] : []}
@@ -1646,34 +1633,6 @@ const LeadsDetails = () => {
               setMessage(null);
             }}
           />
-          <Header
-            title={
-              (selectLeadType ?? detail?.type ?? details?.type) ===
-              "calling_data"
-                ? "Calling Data Info"
-                : "Lead Details"
-            }
-            onBack={handleLeadDetailsBack}
-            rightSide={
-              <>
-                {isLeadEdit && canEditLead && (
-                  <TouchableOpacity
-                    onPress={() => navigate(routeLead.AddLeads, { detail })}
-                    style={{ ...headerIconWrapperStyle }}
-                  >
-                    <Feather name="edit-2" size={18} color="#fff" />
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                  onPress={() => setShowActionsMenu(!showActionsMenu)}
-                  style={{ ...headerIconWrapperStyle }}
-                >
-                  <Feather name="more-vertical" size={18} color="#fff" />
-                </TouchableOpacity>
-              </>
-            }
-          />
-          <TabButton activeTab={activeTab} setActiveTab={setActiveTab} />
           {Array.isArray(detail?.folders) && detail.folders.length > 0 && (
             <View style={styles.folderSection}>
               <CustomText style={styles.folderSectionTitle}>Folders</CustomText>
@@ -1720,86 +1679,6 @@ const LeadsDetails = () => {
             type={selectLeadType ?? detail?.type ?? details?.type ?? "lead"}
             onCompleted={() => refetchLeadDetail()}
           />
-
-          {/* 🔥 Three Dot Action Modal */}
-          {showActionsMenu && !showChangeStatusPopup && !FUTModal.visible && (
-            <TouchableWithoutFeedback onPress={() => setShowActionsMenu(false)}>
-              <View style={styles.actionsOverlay}>
-                <TouchableWithoutFeedback>
-                  <View style={styles.actionsModal}>
-                    {user?._id !== detail?.assign?._id &&
-                      user?.role !== roleEnum.agent && (
-                        <TouchableOpacity
-                          style={styles.actionItem}
-                          onPress={() => {
-                            setShowActionsMenu(false);
-                            setShowNotiPopup(true);
-                          }}
-                        >
-                          <CustomText style={styles.actionTextItem}>
-                            Send Follow Up
-                          </CustomText>
-                        </TouchableOpacity>
-                      )}
-                    {user?._id === detail?.assign?._id && (
-                      <TouchableOpacity
-                        style={styles.actionItem}
-                        onPress={handleConvertToMeeting}
-                      >
-                        <CustomText style={styles.actionTextItem}>
-                          Convert to Meeting
-                        </CustomText>
-                      </TouchableOpacity>
-                    )}
-
-                    <TouchableOpacity
-                      style={styles.actionItem}
-                      onPress={() => {
-                        setShowActionsMenu(false);
-                        setShowFolderModal(true);
-                      }}
-                    >
-                      <CustomText style={styles.actionTextItem}>
-                        Add to Folder
-                      </CustomText>
-                    </TouchableOpacity>
-
-                    {/* Change Status */}
-                    {isAdminOrAssigne && (
-                      <TouchableOpacity
-                        style={styles.actionItem}
-                        onPress={() => {
-                          setShowActionsMenu(false);
-                          setTdForFUT({ date: null, time: null }); // reset
-                          setIsStatusPopupFromCall(false);
-                          setShowChangeStatusPopup(true);
-                        }}
-                      >
-                        <CustomText style={styles.actionTextItem}>
-                          Change Status
-                        </CustomText>
-                      </TouchableOpacity>
-                    )}
-                    {canReassignRecord && (
-                      <TouchableOpacity
-                        style={styles.actionItem}
-                        onPress={() => {
-                          setShowActionsMenu(false);
-                          setShowAssignModal(true);
-                        }}
-                      >
-                        <CustomText style={styles.actionTextItem}>
-                          {assignmentType === "calling_data"
-                            ? "Assign Calling Data"
-                            : "Assign Lead"}
-                        </CustomText>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </TouchableWithoutFeedback>
-              </View>
-            </TouchableWithoutFeedback>
-          )}
 
           {/* <----------- Send follow up notification popup ---------------> */}
           <ModalWithBlur
@@ -2229,8 +2108,8 @@ const LeadsDetails = () => {
             }}
             refreshControl={
               <RefreshControl
-                refreshing={isRefetching}
-                onRefresh={() => refetchLeadDetail({ cancelRefetch: false })}
+                refreshing={refreshingDetails}
+                onRefresh={refreshDetails}
               />
             }
           >
@@ -2598,39 +2477,13 @@ const LeadsDetails = () => {
 
       {activeTab === 2 && (
         <Container style={{ flex: 1, position: "relative" }}>
-          <Header
-            title={
-              selectLeadType === "calling_data"
-                ? "Calling Data Info"
-                : "Lead Details"
-            }
-            onBack={() => {
-              if (from === "reminders") {
-                navigation.navigate("Reminders", {
-                  remindersActiveTab,
-                });
-              } else if (from === "callLogs" || from === "notifications") {
-                navigation.goBack();
-              } else {
-                navigate(routeLead.allLead, {
-                  tabType: selectLeadType ?? detail?.type ?? details?.type,
-                });
-              }
-            }}
-          />
-          <TabButton activeTab={activeTab} setActiveTab={setActiveTab} />
-
           <ScrollView
             style={{ padding: 16, flex: 1 }}
             contentContainerStyle={{ paddingBottom: 100 }}
             refreshControl={
               <RefreshControl
-                refreshing={
-                  isRefetching &&
-                  !notesHistory.isPending &&
-                  !notesHistory.isFetchingNextPage
-                }
-                onRefresh={() => refetchLeadDetail({ cancelRefetch: false })}
+                refreshing={refreshingDetails}
+                onRefresh={refreshDetails}
               />
             }
           >
@@ -2643,10 +2496,7 @@ const LeadsDetails = () => {
                   setNoteUpdate(v);
                   modalNote.openModal();
                 }}
-                onDelete={(i) => {
-                  myConsole("iddd", i);
-                  deleteNotes(i);
-                }}
+                onDelete={confirmDeleteNote}
                 isLoadingDelete={isLoadingDelete}
               />
             )}
@@ -2684,35 +2534,15 @@ const LeadsDetails = () => {
         />
       )} */}
       {activeTab === 3 && (
-        <MeetingInfo
-          selectLeadType={selectLeadType}
-          leadId={params?.item?._id}
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          onBackPress={() => {
-            if (from === "reminders") {
-              navigation.navigate("Reminders", {
-                remindersActiveTab,
-              });
-            } else if (from === "callLogs" || from === "notifications") {
-              navigation.goBack();
-            } else {
-              navigate(routeLead.allLead, {
-                tabType: selectLeadType ?? detail?.type ?? details?.type,
-              });
-            }
-          }}
-        />
+        <MeetingInfo leadId={detail._id} contentOnly />
       )}
 
       {activeTab === 4 && (
         <Container>
-          <Header title="Lead Details" onBack={handleLeadDetailsBack} />
-          <TabButton activeTab={activeTab} setActiveTab={setActiveTab} />
           <LeadFollowups
             key={`${user?._id}:${detail?._id || details?._id}`}
-            leadId={detail?._id || details?._id}
-            type={selectLeadType}
+            leadId={activityRecordId}
+            type={noteRecordType}
             onOpenUser={
               user?.role === roleEnum.sup_admin ||
               user?.role === roleEnum.sub_admin
@@ -2725,7 +2555,7 @@ const LeadsDetails = () => {
             onOpen={async (target) => {
               if (target.type === "note") {
                 const response = await axiosInstance.get(
-                  `${collectionApi(selectLeadType)}/${detail?._id || details?._id}/history/notes`,
+                  `${collectionApi(noteRecordType)}/${detail?._id || details?._id}/history/notes`,
                   { params: { entryId: target.id } },
                 );
                 const note = response.data?.data?.find(
@@ -2733,7 +2563,6 @@ const LeadsDetails = () => {
                 );
                 if (!note) throw new Error("Note is no longer available");
                 setFocusedNote(note);
-                await refetchLeadDetail();
                 setFollowupNoteId(target.id);
                 setActiveTab(2);
               } else if (target.type === "meeting") {
@@ -2751,11 +2580,8 @@ const LeadsDetails = () => {
         <AddNote
           modal={modalNote}
           leadID={detail?._id || details?._id}
-          type={selectLeadType ?? detail?.type ?? details?.type}
-          refetch={() => {
-            void refetchLeadDetail();
-            void queryClient.invalidateQueries({ queryKey: ["leadHistory", detail?._id || details?._id, user?._id, "notes"] });
-          }}
+          type={noteRecordType}
+          refetch={refreshNotesAfterWrite}
           notesId={noteUpdate?.notesId}
           remark={noteUpdate?.note}
         />
@@ -2928,12 +2754,180 @@ const LeadsDetails = () => {
         </View>
       </Modal>
     </>
+  ) : null;
+
+  return (
+    <View style={styles.detailsScreen}>
+      <View onLayout={({ nativeEvent: { layout } }) => setHeaderBottom(layout.y + layout.height)}>
+        <Header
+          title={isCallingData ? "Calling Data Info" : "Lead Details"}
+          onBack={handleLeadDetailsBack}
+          isWithAnimation={false}
+          rightSide={
+            <View style={styles.detailsHeaderActions}>
+              {detailsReady && activeTab === 1 && (
+                <>
+                  {isLeadEdit && canEditLead && (
+                    <TouchableOpacity
+                      onPress={() => navigate(routeLead.AddLeads, { detail })}
+                      style={{ ...headerIconWrapperStyle }}
+                    >
+                      <Feather name="edit-2" size={18} color="#fff" />
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="More actions"
+                    accessibilityState={{ expanded: showActionsMenu }}
+                    onPress={() => setShowActionsMenu(true)}
+                    style={headerIconWrapperStyle}
+                  >
+                    <Feather name="more-vertical" size={18} color="#fff" />
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          }
+        />
+      </View>
+      <TabButton activeTab={activeTab} setActiveTab={setActiveTab} disabled={!detailsReady} />
+      {isLoadingQuery ? (
+        <DetailsLoading label={isCallingData ? "Loading calling data" : "Loading lead details"} />
+      ) : leadDetailUnavailable ? (
+        <View
+          style={{
+            flex: 1,
+            alignItems: "center",
+            justifyContent: "center",
+            paddingHorizontal: 28,
+          }}
+        >
+          <MaterialIcons
+            name="info-outline"
+            size={42}
+            color={color.mainTxtColor}
+          />
+          <CustomText
+            style={{
+              color: color.mainTxtColor,
+              fontSize: 16,
+              textAlign: "center",
+              marginTop: 12,
+              marginBottom: 20,
+            }}
+          >
+            {unavailableMessage}
+          </CustomText>
+          {leadDetailErrorStatus !== 403 && leadDetailErrorStatus !== 404 && (
+            <CustomBtn
+              title="Try Again"
+              onPress={() => refetchLeadDetail()}
+              containerStyle={{ width: "100%", marginBottom: 12 }}
+            />
+          )}
+          <CustomBtn
+            title="Go Back"
+            onPress={handleLeadDetailsBack}
+            containerStyle={{ width: "100%" }}
+          />
+        </View>
+      ) : (
+        detailsContent
+      )}
+      {detailsReady && activeTab === 1 && showActionsMenu && !showChangeStatusPopup && !FUTModal.visible && (
+        <View style={styles.actionsOverlay} pointerEvents="box-none" accessibilityViewIsModal>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close actions menu"
+            onPress={closeActionsMenu}
+            style={styles.actionsBackdrop}
+          />
+          <View style={[styles.actionsModal, { top: headerBottom }]}>
+            {user?._id !== detail?.assign?._id &&
+              user?.role !== roleEnum.agent && (
+                <TouchableOpacity
+                  style={styles.actionItem}
+                  onPress={() => {
+                    closeActionsMenu();
+                    setShowNotiPopup(true);
+                  }}
+                >
+                  <CustomText style={styles.actionTextItem}>
+                    Send Follow Up
+                  </CustomText>
+                </TouchableOpacity>
+              )}
+            {user?._id === detail?.assign?._id && (
+              <TouchableOpacity
+                style={styles.actionItem}
+                onPress={handleConvertToMeeting}
+              >
+                <CustomText style={styles.actionTextItem}>
+                  Convert to Meeting
+                </CustomText>
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              style={styles.actionItem}
+              onPress={() => {
+                closeActionsMenu();
+                setShowFolderModal(true);
+              }}
+            >
+              <CustomText style={styles.actionTextItem}>
+                Add to Folder
+              </CustomText>
+            </TouchableOpacity>
+
+            {/* Change Status */}
+            {isAdminOrAssigne && (
+              <TouchableOpacity
+                style={styles.actionItem}
+                onPress={() => {
+                  closeActionsMenu();
+                  setTdForFUT({ date: null, time: null }); // reset
+                  setIsStatusPopupFromCall(false);
+                  setShowChangeStatusPopup(true);
+                }}
+              >
+                <CustomText style={styles.actionTextItem}>
+                  Change Status
+                </CustomText>
+              </TouchableOpacity>
+            )}
+            {canReassignRecord && (
+              <TouchableOpacity
+                style={styles.actionItem}
+                onPress={() => {
+                  closeActionsMenu();
+                  setShowAssignModal(true);
+                }}
+              >
+                <CustomText style={styles.actionTextItem}>
+                  {assignmentType === "calling_data"
+                    ? "Assign Calling Data"
+                    : "Assign Lead"}
+                </CustomText>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      )}
+    </View>
   );
 };
 
 export default LeadsDetails;
 
 const styles = StyleSheet.create({
+  detailsScreen: { flex: 1, backgroundColor: color.white },
+  detailsHeaderActions: {
+    minHeight: 38,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
   modalContent: {
     backgroundColor: "white",
     width: "100%",
@@ -3163,18 +3157,18 @@ const styles = StyleSheet.create({
   },
 
   actionsOverlay: {
-    position: "absolute",
-    top: 90, // adjust if needed
-    right: 20,
-    left: 0,
-    bottom: 0,
+    ...StyleSheet.absoluteFill,
     zIndex: 999,
+  },
+
+  actionsBackdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "transparent",
   },
 
   actionsModal: {
     position: "absolute",
-    top: 0,
-    right: 0,
+    right: 20,
     width: 200,
     backgroundColor: "#fff",
     borderRadius: 14,

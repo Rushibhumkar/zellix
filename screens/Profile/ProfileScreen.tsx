@@ -20,7 +20,6 @@ import {
   OTA_VERSION,
   formatOtaLabel,
   getOtaStatusState,
-  shouldShowOtaVersion,
 } from "../../utils/otaVersion";
 
 const ProfileScreen = () => {
@@ -64,7 +63,6 @@ const ProfileScreen = () => {
   };
 
   const fullName = `${user?.name || ""} ${user?.lastName || ""}`.trim();
-  const showOtaVersion = shouldShowOtaVersion(user?.role);
   const otaStatusState = getOtaStatusState({
     isEnabled: Updates.isEnabled,
     isEmbeddedLaunch: Updates.isEmbeddedLaunch,
@@ -248,14 +246,12 @@ const ProfileScreen = () => {
           </View>
         </TouchableOpacity>
 
-        {showOtaVersion && (
-          <View style={styles.otaRow}>
-            <View style={[styles.otaDot, { backgroundColor: otaDotColor }]} />
-            <CustomText style={styles.otaText}>
-              {formatOtaLabel(OTA_VERSION)}
-            </CustomText>
-          </View>
-        )}
+        <View style={styles.otaRow}>
+          <View style={[styles.otaDot, { backgroundColor: otaDotColor }]} />
+          <CustomText style={styles.otaText}>
+            {formatOtaLabel(OTA_VERSION)}
+          </CustomText>
+        </View>
       </ScrollView>
     </Container>
   );

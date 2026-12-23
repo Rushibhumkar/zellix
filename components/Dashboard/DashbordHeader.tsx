@@ -6,11 +6,11 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useDispatch, useSelector } from "react-redux";
 import { LinearGradient } from "expo-linear-gradient";
+import { crmHeaderGradient } from "../../const/color";
 import { StatusBar } from "expo-status-bar";
 import Feather from "react-native-vector-icons/Feather";
 import CustomText from "../../myComponents/CustomText/CustomText";
@@ -27,10 +27,6 @@ import SkeletonView from "../../myComponents/SkeletonView/SkeletonView";
 import SlideFadeIn from "../../utils/animations/SlideFadeIn";
 import { myConsole } from "../../hooks/useConsole";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  getInitials,
-  getInitialsUsingTwoNames,
-} from "../../utils/commonFunctions";
 
 const DashbordHeader = () => {
   const { user } = useSelector(selectUser);
@@ -69,9 +65,7 @@ const DashbordHeader = () => {
 
   return (
     <LinearGradient
-      colors={["#2452faff", "#6CA8FF"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      {...crmHeaderGradient}
       style={styles.gradientBackground}
     >
       <SafeAreaView style={styles.safeArea}>
@@ -96,74 +90,67 @@ const DashbordHeader = () => {
         >
           {/* Left Side — User Info */}
           <SlideFadeIn style={styles.leftContainer}>
-            <View style={styles.nameRoleRow}>
-              {isLoading ? (
-                <SkeletonView
-                  wrapperStyle={{ width: 90, height: 18, borderRadius: 6 }}
-                />
-              ) : (
-                <CustomText style={styles.userName} numberOfLines={1}>
-                  {(() => {
-                    const fullName =
-                      `${user?.name || ""} ${user?.lastName || ""}`.trim();
-                    return fullName.length <= 16 ? fullName : user?.name || "";
-                  })()}
-                </CustomText>
-              )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open your profile"
+              disabled={!user?._id}
+              onPress={() => navigate("ProfileScreen")}
+              style={({ pressed }) => pressed && styles.profilePressed}
+            >
+              <View style={styles.nameRoleRow}>
+                {isLoading ? (
+                  <SkeletonView
+                    wrapperStyle={{ width: 90, height: 18, borderRadius: 6 }}
+                  />
+                ) : (
+                  <CustomText style={styles.userName} numberOfLines={1}>
+                    {`${user?.name || ""} ${user?.lastName || ""}`.trim()}
+                  </CustomText>
+                )}
 
+                {isLoading ? (
+                  <SkeletonView
+                    wrapperStyle={{
+                      width: 70,
+                      height: 16,
+                      borderRadius: 5,
+                    }}
+                  />
+                ) : user?.role === "sup_admin" ? (
+                  <CustomText style={styles.userRole} numberOfLines={1}>
+                    Super Admin
+                  </CustomText>
+                ) : user?.role === "sub_admin" ? (
+                  <CustomText style={styles.userRole} numberOfLines={1}>
+                    Sub Admin
+                  </CustomText>
+                ) : user?.role === "admin" ? (
+                  <CustomText style={styles.userRole} numberOfLines={1}>
+                    Admin
+                  </CustomText>
+                ) : null}
+              </View>
+              {/* USER EMAIL */}
               {isLoading ? (
                 <SkeletonView
                   wrapperStyle={{
-                    width: 70,
-                    height: 16,
+                    width: 140,
+                    height: 14,
                     borderRadius: 5,
+                    marginTop: 6,
                   }}
                 />
-              ) : user?.role === "sup_admin" ? (
-                <CustomText style={styles.userRole} numberOfLines={1}>
-                  Super Admin
+              ) : (
+                <CustomText style={styles.userEmail} numberOfLines={1}>
+                  {user?.email || ""}
                 </CustomText>
-              ) : user?.role === "sub_admin" ? (
-                <CustomText style={styles.userRole} numberOfLines={1}>
-                  Sub Admin
-                </CustomText>
-              ) : user?.role === "admin" ? (
-                <CustomText style={styles.userRole} numberOfLines={1}>
-                  Admin
-                </CustomText>
-              ) : null}
-            </View>
-            {/* USER EMAIL */}
-            {isLoading ? (
-              <SkeletonView
-                wrapperStyle={{
-                  width: 140,
-                  height: 14,
-                  borderRadius: 5,
-                  marginTop: 6,
-                }}
-              />
-            ) : (
-              <CustomText style={styles.userEmail} numberOfLines={1}>
-                {user?.email || ""}
-              </CustomText>
-            )}
+              )}
+            </Pressable>
           </SlideFadeIn>
 
           {/* Right Side — Icons */}
           <SlideFadeIn from={-10}>
             <View style={styles.iconWrapper}>
-              {user?.name && (
-                <TouchableOpacity
-                  onPress={() => navigate("ProfileScreen")}
-                  style={styles.avatarBtn}
-                >
-                  <CustomText style={styles.avatarText}>
-                    {getInitialsUsingTwoNames(user?.name, user?.lastName)}
-                  </CustomText>
-                </TouchableOpacity>
-              )}
-
               <Pressable
                 onPress={() => navigate("Reminders")}
                 style={styles.iconBtn}
@@ -273,22 +260,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#FF3B30",
   },
 
-  avatarBtn: {
-    height: 36,
-    width: 36,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: "#ffffff40",
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "rgba(255,255,255,0.1)",
-    marginRight: -2,
-  },
-
-  avatarText: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "700",
+  profilePressed: {
+    opacity: 0.75,
   },
 });
 
