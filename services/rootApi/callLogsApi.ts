@@ -5,14 +5,16 @@ import type { LeadRequestTiming } from "../../utils/leadSavePerformance";
 
 /* ------------------ CREATE CALL LOG ------------------ */
 
-export interface TCreateCallLog {
+export type TCreateCallLog = {
   userId: string;
-  leadId: string;
   type: "not_connected" | "positive" | "negative" | "connected";
   initiatedAt: string; // ISO string
   finishedAt: string; // ISO string
   leadStatusAfterCall?: string;
-}
+} & (
+  | { leadId: string; sourceType?: "lead" }
+  | { sourceType: "manual"; phoneNumber: string; leadId?: never }
+);
 
 export const createCallLog = (data: TCreateCallLog, timing?: LeadRequestTiming) =>
   axiosInstance.post("/api/call-logs/", data, { leadSaveTiming: timing }).then((res) => res?.data);

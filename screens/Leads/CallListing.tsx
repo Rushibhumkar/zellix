@@ -90,6 +90,8 @@ import {
   isIgnoredCallDuration,
   isShortCallDuration,
   requiresPostCallStatus,
+  resolveColdCallTarget,
+  type ColdCallTarget,
 } from "../../utils/callOutcome";
 
 const QUICK_NEGATIVE_STATUSES = [
@@ -185,7 +187,8 @@ const CallListing = () => {
   const [showLeadModal, setShowLeadModal] = useState(false);
   const leadSubmitInFlightRef = useRef(false);
   const leadFormToast = useRef<AppToastHostHandle>(null);
-  const savedLeadId = useRef<string | undefined>(undefined);
+  const savedCallTarget = useRef<ColdCallTarget | undefined>(undefined);
+  const duplicateNoticePending = useRef(false);
   const [shortCallInfo, setShortCallInfo] = useState("");
   const [calledNumber, setCalledNumber] = useState("");
   const isCallingRef = useRef(false);
@@ -658,7 +661,7 @@ const CallListing = () => {
     );
 
     isCallLogSentRef.current = false;
-    savedLeadId.current = undefined;
+    savedCallTarget.current = undefined;
     setCallMeta({ initiatedAt, finishedAt });
     setCalledNumber(number);
     formik.setFieldValue("clientMobile", number);
@@ -938,7 +941,7 @@ const CallListing = () => {
   const hitCreateCallLog = async (
     statusAfterCall?: string,
     comment?: string,
-    leadId?: string,
+    target?: ColdCallTarget,
   ) => {
     console.log("hitcreatecalllogs");
     console.log("========== CALL LOG START ==========");
@@ -1014,15 +1017,10 @@ const CallListing = () => {
       const payload = {
         userId: user?._id,
 
-        ...(leadId
-          ? {
-              sourceType: "lead",
-              leadId,
-            }
-          : {
-              sourceType: "manual",
-              phoneNumber: calledNumber?.replace(/-/g, "") || "",
-            }),
+        ...(target ?? {
+          sourceType: "manual" as const,
+          phoneNumber: calledNumber?.replace(/-/g, "") || "",
+        }),
 
         type: callType,
         initiatedAt: new Date(callMeta.initiatedAt).toISOString(),
@@ -1045,7 +1043,11 @@ const CallListing = () => {
       // myConsole("resssss", res);
 
       if (res?.success) {
-        toast.success(res?.message || "Call log created successfully");
+        if (target?.sourceType === "manual") {
+          duplicateNoticePending.current = true;
+        } else {
+          toast.success(res?.message || "Call log created successfully");
+        }
 
         // queryClient.invalidateQueries({
         //   queryKey: ["getLeadCallReports"],
@@ -1071,9 +1073,21 @@ const CallListing = () => {
     }
   };
 
+  const showDuplicateNotice = () => {
+    if (!duplicateNoticePending.current) return;
+    duplicateNoticePending.current = false;
+    toast.warning("Lead already assigned");
+    Alert.alert(
+      "Lead already assigned",
+      "This lead is already assigned to another team member. If it’s a priority for you, please contact your PNL to request reassignment.",
+      [{ text: "Got it" }],
+    );
+  };
+
   useEffect(() => {
     console.log("SHOW LEAD MODAL =>", showLeadModal);
     if (!showLeadModal) {
+      if (Platform.OS !== "ios") showDuplicateNotice();
       setShortCallInfo("");
       if (shortCallInfoTimerRef.current) {
         clearTimeout(shortCallInfoTimerRef.current);
@@ -1186,28 +1200,23 @@ const CallListing = () => {
         };
 
         try {
-          if (!savedLeadId.current) {
+          if (!savedCallTarget.current) {
             const record = await createCallingDataFromCall(callingDataPayload);
-            const callingDataId = record?.data?._id;
-            if (!record?.success) {
-              toast.error(record?.message || "Could not save Calling Data.", {}, leadFormToast.current);
-              return;
-            }
-            if (!callingDataId || record.data.type !== "calling_data") {
-              toast.error("Call could not be linked to a Calling Data record.", {}, leadFormToast.current);
-              return;
-            }
-            savedLeadId.current = callingDataId;
+            savedCallTarget.current = resolveColdCallTarget(
+              record,
+              calledNumber || callingDataPayload.clientMobile,
+            );
           }
 
           const logSaved = await hitCreateCallLog(
             effectiveStatus,
             values.comment,
-            savedLeadId.current,
+            savedCallTarget.current,
           );
           if (!logSaved) return;
 
-          savedLeadId.current = undefined;
+          const loggedDuplicate = savedCallTarget.current.sourceType === "manual";
+          savedCallTarget.current = undefined;
           setShowLeadModal(false);
           formik.resetForm();
           setTdForFUT({
@@ -1215,6 +1224,8 @@ const CallListing = () => {
             time: null,
           });
           setLeadType("not_interested");
+
+          if (loggedDuplicate) return;
 
           queryClient.invalidateQueries({
             queryKey: [queryKeyCRM.getLead],
@@ -1260,7 +1271,7 @@ const CallListing = () => {
     isClosingLeadModalRef.current = true;
 
     await hitCreateCallLog();
-    savedLeadId.current = undefined;
+    savedCallTarget.current = undefined;
     setCallMeta(null);
     setShowLeadModal(false);
     formik.resetForm();
@@ -1903,6 +1914,7 @@ const CallListing = () => {
       {!userId && (
         <Modal
           visible={showLeadModal}
+          onDismiss={showDuplicateNotice}
           transparent
           animationType="slide"
           onRequestClose={() => {
@@ -2008,7 +2020,7 @@ const CallListing = () => {
                   )}
                   <ScrollView
                     showsVerticalScrollIndicator={false}
-                    pointerEvents={savedLeadId.current ? "none" : "auto"}
+                    pointerEvents={savedCallTarget.current ? "none" : "auto"}
                     keyboardShouldPersistTaps="handled"
                     keyboardDismissMode="interactive"
                     style={{ flex: 1 }}
@@ -2046,7 +2058,9 @@ const CallListing = () => {
                             fontWeight: "500",
                           }}
                         >
-                          {savedLeadId.current
+                          {savedCallTarget.current?.sourceType === "manual"
+                            ? "Lead already assigned. Tap Submit to retry saving just the call log."
+                            : savedCallTarget.current
                             ? "Lead saved. Tap Submit to retry saving the call log."
                             : "Select and save a call outcome to finish logging this call."}
                         </Text>
